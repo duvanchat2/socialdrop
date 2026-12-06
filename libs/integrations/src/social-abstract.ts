@@ -7,7 +7,7 @@ import type {
   MediaUpload,
 } from '@socialdrop/shared';
 import { Platform } from '@socialdrop/shared';
-import { isMetaRateLimitBody } from './graph-api.js';
+import { isMetaRateLimitBody, withAppSecretProof, isAppSecretProofError } from './graph-api.js';
 
 export class RefreshTokenError extends Error {
   constructor(message = 'Token refresh required') {
@@ -43,8 +43,16 @@ export abstract class SocialAbstract implements ISocialProvider {
     options: RequestInit,
     retries = 3,
   ): Promise<Response> {
+    let signedUrl = withAppSecretProof(url);
     for (let attempt = 0; attempt < retries; attempt++) {
-      const response = await fetch(url, options);
+      let response = await fetch(signedUrl, options);
+      if (signedUrl !== url && response.status === 400) {
+        const rejected = await response.clone().text().catch(() => '');
+        if (isAppSecretProofError(rejected)) {
+          signedUrl = url; // proof rejected → retry once unsigned
+          response = await fetch(url, options);
+        }
+      }
 
       if (response.status === 401) {
         throw new RefreshTokenError();

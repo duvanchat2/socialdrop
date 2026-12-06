@@ -395,7 +395,7 @@ export class InstagramProvider extends SocialAbstract {
       let pollHttpStatus = 0;
       let statusData: { status_code?: string; status?: string } = {};
       try {
-        const pollRes = await fetch(pollUrl);
+        const pollRes = await graphFetch(pollUrl);
         pollHttpStatus = pollRes.status;
         pollText = await pollRes.text();
         this.logger.log(
@@ -482,7 +482,7 @@ export class InstagramProvider extends SocialAbstract {
       let pollHttpStatus = 0;
       let statusData: { status_code?: string; status?: string } = {};
       try {
-        const pollRes = await fetch(pollUrl);
+        const pollRes = await graphFetch(pollUrl);
         pollHttpStatus = pollRes.status;
         pollText = await pollRes.text();
         this.logger.log(
