@@ -94,8 +94,24 @@ describe('MetaConnectService', () => {
   it('returns no pages (and checks which permissions were granted) when Meta lists none', async () => {
     graphFetchMock
       .mockResolvedValueOnce(json({ data: [] }))
+      .mockResolvedValueOnce(json({ data: { granular_scopes: [] } }))
       .mockResolvedValueOnce(json({ data: [{ permission: 'pages_show_list', status: 'granted' }, { permission: 'pages_manage_posts', status: 'declined' }] }));
     expect(await svc().listPages('USERTOK')).toEqual([]);
-    expect(graphFetchMock.mock.calls[1][0] as string).toContain('/me/permissions');
+    expect(graphFetchMock.mock.calls[1][0] as string).toContain('/debug_token');
+    expect(graphFetchMock.mock.calls[2][0] as string).toContain('/me/permissions');
+  });
+
+  it('reads the pages ticked in the dialog by id when /me/accounts is empty (business portfolio pages)', async () => {
+    graphFetchMock
+      .mockResolvedValueOnce(json({ data: [] }))
+      .mockResolvedValueOnce(json({ data: { granular_scopes: [
+        { scope: 'pages_show_list', target_ids: ['708'] },
+        { scope: 'pages_manage_posts', target_ids: ['708'] },
+        { scope: 'instagram_basic', target_ids: ['1784'] },
+      ] } }))
+      .mockResolvedValueOnce(json({ id: '708', name: 'Ai arsenal', access_token: 'PT', instagram_business_account: { id: '1784', username: 'byduvan_ai' } }));
+    const pages = await svc().listPages('USERTOK');
+    expect(pages).toEqual([{ id: '708', name: 'Ai arsenal', access_token: 'PT', instagram_business_account: { id: '1784', username: 'byduvan_ai' } }]);
+    expect(graphFetchMock).toHaveBeenCalledTimes(3); // the instagram id is not treated as a page
   });
 });

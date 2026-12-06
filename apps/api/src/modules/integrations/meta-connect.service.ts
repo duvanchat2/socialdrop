@@ -108,6 +108,18 @@ export class MetaConnectService {
       throw new HttpException(`Could not list Facebook pages: ${body.error?.message ?? res.status}`, HttpStatus.BAD_GATEWAY);
     }
 
+    // /me/accounts can be empty even though the user granted a page (typical for pages managed through
+    // a business portfolio). The login token records WHICH pages were selected, so read those by id
+    // (same 6 permissions — no business_management).
+    if (body.data.length === 0) {
+      const selected = await this.grantedPageIds(userToken);
+      this.logger.log(`[Meta] /me/accounts was empty; pages selected in the login dialog: ${selected.join(', ') || 'none'}`);
+      for (const id of selected) {
+        const page = await this.fetchPageById(id, userToken);
+        if (page) body.data.push(page);
+      }
+    }
+
     const usable: MetaPage[] = [];
     for (const page of body.data) {
       if (page.access_token) { usable.push(page); continue; }
@@ -123,6 +135,38 @@ export class MetaConnectService {
       this.logger.warn(`[Meta] No usable pages. Permissions on this login: ${await this.describePermissions(userToken)}`);
     }
     return usable;
+  }
+
+  /** Page ids the user ticked in the login dialog (granular_scopes of the user token). */
+  private async grantedPageIds(userToken: string): Promise<string[]> {
+    try {
+      const r = await graphFetch(
+        `${GRAPH_API_BASE}/debug_token?${new URLSearchParams({ input_token: userToken, access_token: `${this.appId}|${this.appSecret}` })}`,
+      );
+      const d = (await r.json()) as { data?: { granular_scopes?: Array<{ scope: string; target_ids?: string[] }> } };
+      const ids = (d.data?.granular_scopes ?? [])
+        .filter((g) => g.scope.startsWith('pages_'))
+        .flatMap((g) => g.target_ids ?? []);
+      return [...new Set(ids)];
+    } catch {
+      return [];
+    }
+  }
+
+  /** A single page (with its token and linked Instagram account) read directly by id. */
+  private async fetchPageById(pageId: string, userToken: string): Promise<MetaPage | null> {
+    try {
+      const fields = 'id,name,access_token,instagram_business_account{id,username}';
+      const r = await graphFetch(`${GRAPH_API_BASE}/${pageId}?${new URLSearchParams({ fields, access_token: userToken })}`);
+      const d = (await r.json()) as Partial<MetaPage> & { error?: { message?: string } };
+      if (!d.id) {
+        this.logger.warn(`[Meta] Could not read selected page ${pageId}: ${d.error?.message ?? r.status}`);
+        return null;
+      }
+      return { id: d.id, name: d.name ?? d.id, access_token: d.access_token ?? '', instagram_business_account: d.instagram_business_account };
+    } catch {
+      return null;
+    }
   }
 
   /** Page access token via the page id, using the user token (null if Meta refuses). */
