@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useReviewMode } from '@/lib/useReviewMode';
+import { useT } from '@/lib/i18n';
 import { apiFetch } from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { RefreshCw } from 'lucide-react';
@@ -124,6 +125,7 @@ interface PlatformSnapshot {
 const fmt = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('en-US'));
 
 function MetaDataPanel({ range, platform }: { range: Range; platform: string }) {
+  const { t } = useT();
   const platformParam = platform !== 'ALL' ? `&platform=${platform}` : '';
   const { data: snaps = [], isLoading } = useQuery({
     queryKey: ['meta-snapshots', platform, range],
@@ -140,12 +142,12 @@ function MetaDataPanel({ range, platform }: { range: Range; platform: string }) 
     <div className="space-y-6">
       <p className="text-xs text-gray-500 dark:text-gray-400">
         Data pulled live from the official APIs: Instagram Graph API (<code>instagram_manage_insights</code>) and
-        Facebook Pages API (<code>pages_read_engagement</code>). Press “Sync ahora” to refresh.
+        Facebook Pages API (<code>pages_read_engagement</code>). Press “{t('Sync ahora')}” to refresh.
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {metaSnaps.length === 0 && !isLoading && (
-          <p className="text-sm text-gray-500">No data yet. Connect an account in Integraciones and press “Sync ahora”.</p>
+          <p className="text-sm text-gray-500">No data yet. Connect an account in {t('Integraciones')} and press “{t('Sync ahora')}”.</p>
         )}
         {metaSnaps.map((s) => (
           <div key={s.platform} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5">
@@ -201,6 +203,7 @@ function MetaDataPanel({ range, platform }: { range: Range; platform: string }) 
 export default function AnalyticsPage() {
   const qc = useQueryClient();
   const reviewMode = useReviewMode();
+  const { t } = useT();
   const [tab, setTab]           = useState<Tab>('meta');
   const [range, setRange]       = useState<Range>('30d');
   const [platform, setPlatform] = useState<string>('ALL');
@@ -344,7 +347,7 @@ export default function AnalyticsPage() {
                 : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
             }`}
           >
-            Todas
+            {t('Todas')}
           </button>
           {integrations.length > 0
             ? integrations.map(i => {
@@ -389,10 +392,10 @@ export default function AnalyticsPage() {
           onClick={() => syncMutation.mutate()}
           disabled={syncMutation.isPending}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors disabled:opacity-60 max-w-xs truncate"
-          title={syncMsg || 'Sincronizar todas las plataformas'}
+          title={syncMsg || t('Sincronizar todas las plataformas')}
         >
           <RefreshCw size={12} className={syncMutation.isPending ? 'animate-spin flex-shrink-0' : 'flex-shrink-0'} />
-          {syncMutation.isPending ? 'Sincronizando...' : (syncMsg || 'Sync ahora')}
+          {syncMutation.isPending ? t('Sincronizando...') : (syncMsg || t('Sync ahora'))}
         </button>
 
         {/* Date range */}
@@ -435,7 +438,7 @@ export default function AnalyticsPage() {
       {/* ── Content ── */}
       <div className="p-6 space-y-8 max-w-screen-xl mx-auto">
         {!mounted ? (
-          <div className="flex items-center justify-center h-64 text-gray-400">Cargando analytics...</div>
+          <div className="flex items-center justify-center h-64 text-gray-400">{t('Cargando analytics...')}</div>
         ) : tab === 'meta' ? (
           <MetaDataPanel range={range} platform={platform} />
         ) : (

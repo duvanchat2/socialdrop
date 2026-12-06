@@ -13,6 +13,7 @@ import {
 import { useTheme, isLightThemeEnabled } from './ThemeProvider';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { useReviewMode } from '@/lib/useReviewMode';
+import { useT, setLang } from '@/lib/i18n';
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
@@ -66,6 +67,7 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: (
   const pathname = usePathname();
   // Meta App Review account: "Competencia" reads accounts that are not the user's own, so hide it.
   const reviewMode = useReviewMode();
+  const { t } = useT();
   const HIDDEN_IN_REVIEW = ['/competitors'];
   return (
     <>
@@ -78,7 +80,7 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: (
         <div key={group.label ?? `group-${i}`} className={i > 0 ? 'pt-4' : undefined}>
           {group.label && !collapsed && (
             <p className="px-3 pb-1 text-[11px] font-medium text-ink-muted uppercase tracking-wider">
-              {group.label}
+              {t(group.label)}
             </p>
           )}
           {group.label && collapsed && (
@@ -90,7 +92,7 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: (
                 key={href}
                 href={href}
                 onClick={onNavigate}
-                title={collapsed ? label : undefined}
+                title={collapsed ? t(label) : undefined}
                 className={`flex items-center gap-3 px-3 py-2 rounded-pill text-sm transition-colors ${
                   collapsed ? 'justify-center' : ''
                 } ${
@@ -100,7 +102,7 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: (
                 }`}
               >
                 <Icon size={16} className="shrink-0" />
-                {!collapsed && label}
+                {!collapsed && t(label)}
               </Link>
             ))}
           </div>
@@ -122,6 +124,7 @@ function Sidebar({
   collapsed: boolean;
   onToggleCollapsed: () => void;
 }) {
+  const { t } = useT();
   return (
     <>
       {mobileOpen && (
@@ -139,7 +142,7 @@ function Sidebar({
           {!collapsed && (
             <div className="min-w-0">
               <span className="text-xl font-display font-bold text-ink">SocialDrop</span>
-              <span className="text-xs text-ink-muted ml-1">scheduler</span>
+              <span className="text-xs text-ink-muted ml-1">{t('scheduler')}</span>
             </div>
           )}
           <button
@@ -151,7 +154,7 @@ function Sidebar({
           <button
             className="hidden lg:flex text-ink-muted hover:text-ink"
             onClick={onToggleCollapsed}
-            title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
+            title={collapsed ? t('Expandir menú') : t('Colapsar menú')}
           >
             {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
           </button>
@@ -170,15 +173,29 @@ function Sidebar({
               <Terminal size={12} /> Debug Logs
             </Link>
             <div className="flex flex-wrap gap-x-3 gap-y-1">
-              <Link href="/privacy" className="hover:text-ink transition-colors">Privacidad</Link>
-              <Link href="/terms" className="hover:text-ink transition-colors">Términos</Link>
-              <Link href="/support" className="hover:text-ink transition-colors">Soporte</Link>
+              <Link href="/privacy" className="hover:text-ink transition-colors">{t('Privacidad')}</Link>
+              <Link href="/terms" className="hover:text-ink transition-colors">{t('Términos')}</Link>
+              <Link href="/support" className="hover:text-ink transition-colors">{t('Soporte')}</Link>
             </div>
             <p>v1.0.0</p>
           </div>
         )}
       </aside>
     </>
+  );
+}
+
+function LangToggle() {
+  const { lang } = useT();
+  return (
+    <button
+      onClick={() => setLang(lang === 'en' ? 'es' : 'en')}
+      className="px-2 py-1 rounded-lg text-xs font-semibold text-ink-muted hover:bg-surface-2 transition-colors"
+      title={lang === 'en' ? 'Cambiar a español' : 'Switch to English'}
+      aria-label="Language"
+    >
+      {lang === 'en' ? 'EN · ES' : 'ES · EN'}
+    </button>
   );
 }
 
@@ -232,6 +249,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Menu size={20} />
             </button>
             <span className="text-sm text-ink-muted ml-auto mr-1">SocialDrop</span>
+            <LangToggle />
             <ThemeToggle />
           </header>
           <main className="flex-1 p-6">{children}</main>
