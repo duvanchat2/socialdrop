@@ -33,11 +33,11 @@ export default function TermsPage() {
           </section>
           <section>
             <h2 className="text-lg font-semibold text-white mb-2">6. Terminación</h2>
-            <p>Podemos suspender o cancelar tu acceso si violas estos términos. Puedes cancelar tu cuenta en cualquier momento desde Configuración o escribiendo a <a href="mailto:soporte@socialdrop.app" className="text-indigo-400 hover:underline">soporte@socialdrop.app</a>.</p>
+            <p>Podemos suspender o cancelar tu acceso si violas estos términos. Puedes cancelar tu cuenta en cualquier momento desde Configuración o escribiendo a <a href="mailto:soporte@socialdrop.online" className="text-indigo-400 hover:underline">soporte@socialdrop.online</a>.</p>
           </section>
           <section>
             <h2 className="text-lg font-semibold text-white mb-2">7. Contacto</h2>
-            <p>Para preguntas legales escríbenos a <a href="mailto:soporte@socialdrop.app" className="text-indigo-400 hover:underline">soporte@socialdrop.app</a>.</p>
+            <p>Para preguntas legales escríbenos a <a href="mailto:soporte@socialdrop.online" className="text-indigo-400 hover:underline">soporte@socialdrop.online</a>.</p>
           </section>
         </div>
       </div>

@@ -29,11 +29,11 @@ export default function PrivacyPage() {
           </section>
           <section>
             <h2 className="text-lg font-semibold text-white mb-2">5. Tus derechos</h2>
-            <p>Tienes derecho a acceder, corregir o eliminar tus datos. Para solicitar la eliminación de tu cuenta escríbenos a <a href="mailto:soporte@socialdrop.app" className="text-indigo-400 hover:underline">soporte@socialdrop.app</a>.</p>
+            <p>Tienes derecho a acceder, corregir o eliminar tus datos. Para solicitar la eliminación de tu cuenta escríbenos a <a href="mailto:soporte@socialdrop.online" className="text-indigo-400 hover:underline">soporte@socialdrop.online</a>.</p>
           </section>
           <section>
             <h2 className="text-lg font-semibold text-white mb-2">6. Contacto</h2>
-            <p>Si tienes preguntas escríbenos a <a href="mailto:soporte@socialdrop.app" className="text-indigo-400 hover:underline">soporte@socialdrop.app</a>.</p>
+            <p>Si tienes preguntas escríbenos a <a href="mailto:soporte@socialdrop.online" className="text-indigo-400 hover:underline">soporte@socialdrop.online</a>.</p>
           </section>
         </div>
       </div>

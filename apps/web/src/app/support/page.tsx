@@ -13,7 +13,7 @@ export default function SupportPage() {
 
         <div className="space-y-4">
           <a
-            href="mailto:soporte@socialdrop.app"
+            href="mailto:soporte@socialdrop.online"
             className="flex items-center gap-4 p-5 bg-gray-900 border border-gray-800 rounded-xl hover:border-indigo-600 transition-colors group"
           >
             <div className="w-10 h-10 rounded-lg bg-indigo-950 flex items-center justify-center shrink-0 group-hover:bg-indigo-900 transition-colors">
@@ -21,7 +21,7 @@ export default function SupportPage() {
             </div>
             <div>
               <p className="font-semibold text-white">Correo electrónico</p>
-              <p className="text-sm text-gray-400">soporte@socialdrop.app — respuesta en menos de 24h</p>
+              <p className="text-sm text-gray-400">soporte@socialdrop.online — respuesta en menos de 24h</p>
             </div>
           </a>
 
