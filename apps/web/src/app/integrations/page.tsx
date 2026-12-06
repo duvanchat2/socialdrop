@@ -103,8 +103,18 @@ export default function IntegrationsPage() {
     onError: (e: Error) => toast.error(`Error: ${e.message}`),
   });
 
-  const connectUrl = (platformId: string) =>
-    `${API_URL}/api/integrations/connect?platform=${platformId}&userId=${userId}`;
+  // Ask the API for the login URL (sends the session cookie + X-Workspace-Id), then go to Meta/Google/etc.
+  const [connecting, setConnecting] = useState<string | null>(null);
+  async function startConnect(platformId: string) {
+    setConnecting(platformId);
+    try {
+      const { url } = await apiFetch<{ url: string }>(`/api/integrations/connect-url?platform=${platformId}`);
+      window.location.href = url;
+    } catch (e) {
+      setConnecting(null);
+      toast.error(`Error: ${(e as Error).message}`);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -202,12 +212,13 @@ export default function IntegrationsPage() {
 
               {/* Action button */}
               {integration?.needsReauth ? (
-                <a
-                  href={connectUrl(id)}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-warning/15 hover:bg-warning/25 rounded-pill text-sm text-warning font-medium transition-colors"
+                <button
+                  onClick={() => startConnect(id)}
+                  disabled={connecting === id}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-warning/15 hover:bg-warning/25 rounded-pill text-sm text-warning font-medium transition-colors disabled:opacity-50"
                 >
                   <AlertTriangle size={14} /> {t('Reconectar')}
-                </a>
+                </button>
               ) : integration ? (
                 <button
                   onClick={() => disconnectMutation.mutate(integration.id)}
@@ -220,12 +231,13 @@ export default function IntegrationsPage() {
                   {t('Desconectar')}
                 </button>
               ) : (
-                <a
-                  href={connectUrl(id)}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-700 hover:bg-indigo-600 border border-indigo-600 rounded-lg text-sm text-white font-medium transition-colors"
+                <button
+                  onClick={() => startConnect(id)}
+                  disabled={connecting === id}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-700 hover:bg-indigo-600 border border-indigo-600 rounded-lg text-sm text-white font-medium transition-colors disabled:opacity-50"
                 >
-                  <Link2 size={14} /> {t('Conectar')}
-                </a>
+                  {connecting === id ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />} {t('Conectar')}
+                </button>
               )}
             </div>
           );

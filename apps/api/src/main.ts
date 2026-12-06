@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import * as Sentry from '@sentry/node';
 import { AppModule } from './app/app.module';
 import { SentryExceptionFilter } from './common/sentry-exception.filter.js';
+import { cookiesMiddleware } from './common/cookies.middleware.js';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 
@@ -31,6 +32,9 @@ async function bootstrap() {
 
   // Security headers
   app.use(helmet());
+
+  // Populate req.cookies (AuthGuard reads the httpOnly 'auth-token' session cookie from it)
+  app.use(cookiesMiddleware);
 
   // Serve uploaded files as static assets so Instagram/TikTok can fetch them
   app.useStaticAssets(uploadDir, { prefix: '/uploads' });

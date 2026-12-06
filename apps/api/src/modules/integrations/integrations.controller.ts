@@ -49,6 +49,26 @@ export class IntegrationsController {
     });
   }
 
+  /**
+   * Returns the provider's login URL as JSON. The web app calls this with its normal headers
+   * (X-Workspace-Id + session cookie) and then navigates the browser to `url` — a plain
+   * <a href> to /connect cannot send X-Workspace-Id, so it was always rejected.
+   * Facebook and Instagram share the single Meta login (6 App Review permissions).
+   */
+  @Get('connect-url')
+  @UseGuards(WorkspaceGuard)
+  @ApiOperation({ summary: 'Get the OAuth login URL for a platform (JSON)' })
+  connectUrl(@Query('platform') platform: string, @ActiveWorkspace() workspaceId: string) {
+    if (!platform) throw new HttpException('platform is required', HttpStatus.BAD_REQUEST);
+    const platformEnum = platform.toUpperCase() as Platform;
+    const isMeta = platformEnum === 'FACEBOOK' || platformEnum === 'INSTAGRAM';
+    const target = isMeta ? ('FACEBOOK' as Platform) : platformEnum;
+    if (!this.integrationManager.hasProvider(target)) {
+      throw new HttpException(`Unknown platform: ${platform}`, HttpStatus.BAD_REQUEST);
+    }
+    return { url: this.integrationManager.getProvider(target).generateAuthUrl(workspaceId) };
+  }
+
   @Get('connect')
   @UseGuards(WorkspaceGuard)
   @ApiOperation({ summary: 'Start OAuth flow or save static env credentials for a platform' })
