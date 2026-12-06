@@ -1,11 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   BarChart, Bar, AreaChart, Area,
   PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, LineChart, Line, RadialBarChart, RadialBar,
 } from 'recharts';
 import { useTheme } from '@/components/ThemeProvider';
+import { useT } from '@/lib/i18n';
 
 type Tab = 'overview' | 'engagement' | 'community' | 'reach' | 'content' | 'goals' | 'top' | 'insights';
 
@@ -33,6 +34,8 @@ interface Props {
   gainedLost: { day: string; gained: number; lost: number }[];
   postTypeData: { type: string; value: number }[];
   postsByDay: { day: string; posts: number }[];
+  postsByMonth: { month: string; posts: number }[];
+  viewsData: { date: string; value: number }[];
   heatmap: { day: string; hours: number[] }[];
   published: number;
   total: number;
@@ -81,8 +84,34 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
   );
 }
 
+/** Shown instead of a chart when the API has no real data yet — never invent numbers. */
+function NoData({ height = 160, note }: { height?: number; note?: string }) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-col items-center justify-center text-center text-gray-400 text-sm gap-1" style={{ height }}>
+      <span>{t('Sin datos todavía')}</span>
+      <span className="text-xs text-gray-500">{note ?? t('Conecta tus cuentas y pulsa «Sync ahora» para recopilar datos.')}</span>
+    </div>
+  );
+}
+
+const HOUR_LABELS_FULL = ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'];
+/** Best (day, hour) cell of a real heatmap, or null when there is no data. */
+function bestSlot(heatmap: { day: string; hours: number[] }[]): { day: string; hour: string } | null {
+  let best: { day: string; hour: string } | null = null;
+  let max = 0;
+  for (const row of heatmap) row.hours.forEach((v, i) => { if (v > max) { max = v; best = { day: row.day, hour: HOUR_LABELS_FULL[i] }; } });
+  return best;
+}
+const hasHeat = (h: { hours: number[] }[]) => h.some(r => r.hours.some(v => v > 0));
+
+const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+const fmtNum = (n: number | null | undefined) => (n == null || Number.isNaN(n) ? '—' : n.toLocaleString('es-CO'));
+const fmtPct = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : `${n.toFixed(1)}%`);
+
 function MiniChart({ data, color, height = 200 }: { data: { date: string; value: number }[]; color: string; height?: number }) {
   const { gridStroke, tooltipStyle } = useChartTheme();
+  if (!data || data.length < 2) return <NoData height={height} />;
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data}>
@@ -180,48 +209,35 @@ function OverviewTab({ overview, byPlatform, posts, followerData, range, publish
 }
 
 // ── TAB 2: Engagement ─────────────────────────────────────────────────────────
-function EngagementTab({ engagementData, likesData, commentsData, savesData, sharesData, KpiCard, SectionTitle }: Props) {
-  const { gridStroke, tooltipStyle } = useChartTheme();
+function EngagementTab({ engagementData, likesData, commentsData, savesData, sharesData, metricsPosts = [], metricsOverview, KpiCard, SectionTitle }: Props) {
+  // Every number here comes from the synced post metrics (Instagram/Facebook APIs) — nothing is generated.
+  const n = metricsPosts.length;
+  const likes = sumOf(metricsPosts.map(p => p.likes));
+  const comments = sumOf(metricsPosts.map(p => p.comments));
+  const saves = sumOf(metricsPosts.map(p => p.saves));
+  const shares = sumOf(metricsPosts.map(p => p.shares));
+  const reach = sumOf(metricsPosts.map(p => p.reach));
+  const interactions = likes + comments + saves + shares;
+  const avg = (total: number) => (n > 0 ? Math.round(total / n) : null);
+  const engRate = metricsOverview?.avgEngagementRate;
   return (
     <div className="space-y-6">
       <SectionTitle>Tasas de engagement</SectionTitle>
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <KpiCard icon="📊" iconBg="bg-green-100"  label="Tasa eng. promedio"     value="3.8%" />
-        <KpiCard icon="🎯" iconBg="bg-teal-100"   label="Eng. en alcance"        value="8.6%" />
-        <KpiCard icon="💬" iconBg="bg-pink-100"   label="Interacciones totales"  value="842" />
-        <KpiCard icon="⭐" iconBg="bg-yellow-100" label="Eng. promedio recibido" value="28.4" />
+        <KpiCard icon="📊" iconBg="bg-green-100"  label="Tasa eng. promedio"     value={engRate ? fmtPct(engRate) : '—'} />
+        <KpiCard icon="🎯" iconBg="bg-teal-100"   label="Eng. en alcance"        value={reach > 0 ? fmtPct((interactions / reach) * 100) : '—'} />
+        <KpiCard icon="💬" iconBg="bg-pink-100"   label="Interacciones totales"  value={n > 0 ? fmtNum(interactions) : '—'} />
+        <KpiCard icon="⭐" iconBg="bg-yellow-100" label="Eng. promedio recibido" value={fmtNum(avg(interactions))} />
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <ChartCard title="Historial de tasa de engagement">
-          <MiniChart data={engagementData} color="#10b981" />
-        </ChartCard>
-        <ChartCard title="Eng. promedio en alcance">
-          <MiniChart data={engagementData.map(d => ({ ...d, value: +(d.value * 2.2).toFixed(1) }))} color="#14b8a6" />
-        </ChartCard>
-      </div>
-      <ChartCard title="Engagement promedio por tipo de post">
-        <ResponsiveContainer width="100%" height={200}>
-          <BarChart data={[
-            { type: 'Posts',    eng: 3.2 },
-            { type: 'Carrusel', eng: 5.8 },
-            { type: 'Reels',    eng: 7.1 },
-          ]}>
-            <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-            <XAxis dataKey="type" tick={{ fontSize: 12, fill: '#9ca3af' }} />
-            <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} width={35} unit="%" />
-            <Tooltip contentStyle={tooltipStyle} />
-            <Bar dataKey="eng" radius={[6, 6, 0, 0]} name="Eng. rate %">
-              {['#6366f1', '#ec4899', '#f59e0b'].map((c, i) => <Cell key={i} fill={c} />)}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+      <ChartCard title="Historial de tasa de engagement (por día de publicación)">
+        <MiniChart data={engagementData} color="#10b981" />
       </ChartCard>
       <SectionTitle>Me gusta</SectionTitle>
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <KpiCard icon="❤️" iconBg="bg-red-100"    label="Me gusta recibidos" value="612" />
-        <KpiCard icon="💝" iconBg="bg-pink-100"   label="Promedio me gusta"  value="48" />
-        <KpiCard icon="💬" iconBg="bg-blue-100"   label="Comentarios"        value="148" />
-        <KpiCard icon="🗨️" iconBg="bg-indigo-100" label="Prom. comentarios"  value="12" />
+        <KpiCard icon="❤️" iconBg="bg-red-100"    label="Me gusta recibidos" value={n > 0 ? fmtNum(likes) : '—'} />
+        <KpiCard icon="💝" iconBg="bg-pink-100"   label="Promedio me gusta"  value={fmtNum(avg(likes))} />
+        <KpiCard icon="💬" iconBg="bg-blue-100"   label="Comentarios"        value={n > 0 ? fmtNum(comments) : '—'} />
+        <KpiCard icon="🗨️" iconBg="bg-indigo-100" label="Prom. comentarios"  value={fmtNum(avg(comments))} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ChartCard title="Historial de me gusta">
@@ -233,10 +249,10 @@ function EngagementTab({ engagementData, likesData, commentsData, savesData, sha
       </div>
       <SectionTitle>Guardados y compartidos</SectionTitle>
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <KpiCard icon="🔖" iconBg="bg-pink-100"  label="Guardados"         value="284" />
-        <KpiCard icon="💾" iconBg="bg-rose-100"  label="Prom. guardados"   value="22" />
-        <KpiCard icon="🔁" iconBg="bg-teal-100"  label="Compartidos"       value="96" />
-        <KpiCard icon="↗️" iconBg="bg-green-100" label="Prom. compartidos" value="8" />
+        <KpiCard icon="🔖" iconBg="bg-pink-100"  label="Guardados"         value={n > 0 ? fmtNum(saves) : '—'} />
+        <KpiCard icon="💾" iconBg="bg-rose-100"  label="Prom. guardados"   value={fmtNum(avg(saves))} />
+        <KpiCard icon="🔁" iconBg="bg-teal-100"  label="Compartidos"       value={n > 0 ? fmtNum(shares) : '—'} />
+        <KpiCard icon="↗️" iconBg="bg-green-100" label="Prom. compartidos" value={fmtNum(avg(shares))} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ChartCard title="Historial de guardados">
@@ -252,6 +268,7 @@ function EngagementTab({ engagementData, likesData, commentsData, savesData, sha
 
 // ── TAB 3: Community ──────────────────────────────────────────────────────────
 function CommunityTab({ followerData, gainedLost, heatmap, range, KpiCard, SectionTitle, HeatCell, metricsOverview }: Props) {
+  const slot = bestSlot(heatmap);
   const { gridStroke, tooltipStyle } = useChartTheme();
   const periodLabel = range === '7d' ? 'últimos 7 días'
     : range === '14d' ? 'últimos 14 días'
@@ -260,18 +277,6 @@ function CommunityTab({ followerData, gainedLost, heatmap, range, KpiCard, Secti
   const totalFollowers = metricsOverview?.totalFollowers;
   const newFollowers   = metricsOverview?.newFollowers;
   const growthPct      = metricsOverview?.growthPct;
-  const ageGenderData = [
-    { label: '13–17', women: 8,  men: 5 },
-    { label: '18–24', women: 32, men: 22 },
-    { label: '25–34', women: 28, men: 18 },
-    { label: '35–44', women: 14, men: 10 },
-    { label: '45+',   women: 6,  men: 4 },
-  ];
-  const countries = [
-    { name: 'Colombia',  pct: 42 }, { name: 'México',    pct: 18 },
-    { name: 'Argentina', pct: 14 }, { name: 'España',    pct: 10 },
-    { name: 'Venezuela', pct: 8  }, { name: 'Otros',     pct: 8 },
-  ];
   return (
     <div className="space-y-6">
       <SectionTitle>Seguidores</SectionTitle>
@@ -283,77 +288,68 @@ function CommunityTab({ followerData, gainedLost, heatmap, range, KpiCard, Secti
       <ChartCard title="Crecimiento de seguidores">
         <MiniChart data={followerData} color="#8b5cf6" height={200} />
       </ChartCard>
-      <ChartCard title="Ganados y perdidos por día">
-        <ResponsiveContainer width="100%" height={200}>
-          <BarChart data={gainedLost}>
-            <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-            <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#9ca3af' }} />
-            <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} width={35} />
-            <Tooltip contentStyle={tooltipStyle} />
-            <Bar dataKey="gained" fill="#10b981" radius={[4, 4, 0, 0]} name="Ganados" />
-            <Bar dataKey="lost"   fill="#d1d5db" radius={[4, 4, 0, 0]} name="Perdidos" />
-            <Legend />
-          </BarChart>
-        </ResponsiveContainer>
+      <ChartCard title="Cambio neto de seguidores entre sincronizaciones">
+        {gainedLost.length > 0 ? (
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={gainedLost}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#9ca3af' }} />
+              <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} width={35} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Bar dataKey="gained" fill="#10b981" radius={[4, 4, 0, 0]} name="Ganados" />
+              <Bar dataKey="lost"   fill="#d1d5db" radius={[4, 4, 0, 0]} name="Perdidos" />
+              <Legend />
+            </BarChart>
+          </ResponsiveContainer>
+        ) : <NoData height={200} />}
       </ChartCard>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ChartCard title="Distribución por edad y género">
-          <div className="space-y-2">
-            {ageGenderData.map(row => (
-              <div key={row.label} className="flex items-center gap-2 text-xs">
-                <span className="w-10 text-gray-500 dark:text-gray-400 text-right">{row.label}</span>
-                <div className="flex-1 flex gap-1 h-5 items-center">
-                  <div className="h-4 rounded-sm bg-purple-400 opacity-80" style={{ width: `${row.women}%` }} />
-                  <div className="h-4 rounded-sm bg-red-400 opacity-80"    style={{ width: `${row.men}%` }} />
-                </div>
-                <span className="text-gray-400">{row.women + row.men}%</span>
-              </div>
-            ))}
-          </div>
+          <NoData note="Requiere la API de demografía de Instagram, que aún no está integrada." />
         </ChartCard>
         <ChartCard title="Principales países">
-          <div className="space-y-2">
-            {countries.map(c => (
-              <div key={c.name} className="flex items-center gap-2 text-xs">
-                <span className="w-20 text-gray-600 dark:text-gray-300 truncate">{c.name}</span>
-                <div className="flex-1 bg-gray-100 dark:bg-gray-700 rounded-full h-3">
-                  <div className="h-3 rounded-full bg-indigo-400" style={{ width: `${c.pct}%` }} />
-                </div>
-                <span className="text-gray-500 dark:text-gray-400 w-8 text-right">{c.pct}%</span>
-              </div>
-            ))}
-          </div>
+          <NoData note="Requiere la API de demografía de Instagram, que aún no está integrada." />
         </ChartCard>
       </div>
-      <ChartCard title="Seguidores en línea — Mejor momento para publicar">
-        <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mb-3">
-          📍 Tus seguidores están más activos los <strong>Miércoles a las 12:00</strong>
-        </p>
-        <div className="overflow-x-auto">
-          <div className="inline-grid gap-1" style={{ gridTemplateColumns: `4rem repeat(${HOURS_LABELS.length}, 1.5rem)` }}>
-            <div className="text-xs text-gray-400 text-right pr-1">Hora→</div>
-            {HOURS_LABELS.map(h => <div key={h} className="text-xs text-gray-400 text-center">{h}</div>)}
-            {heatmap.map(row => (
-              <>
-                <div key={row.day + '_label'} className="text-xs text-gray-500 dark:text-gray-400 text-right pr-1 flex items-center justify-end">{row.day}</div>
-                {row.hours.map((v, i) => <HeatCell key={i} value={v} />)}
-              </>
-            ))}
-          </div>
-        </div>
+      <ChartCard title="Mejor momento para publicar (según tu historial real)">
+        {hasHeat(heatmap) && slot ? (
+          <>
+            <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mb-3">
+              📍 Tus publicaciones rinden más los <strong>{slot.day} a las {slot.hour}</strong>
+            </p>
+            <div className="overflow-x-auto">
+              <div className="inline-grid gap-1" style={{ gridTemplateColumns: `4rem repeat(${HOURS_LABELS.length}, 1.5rem)` }}>
+                <div className="text-xs text-gray-400 text-right pr-1">Hora→</div>
+                {HOURS_LABELS.map(h => <div key={h} className="text-xs text-gray-400 text-center">{h}</div>)}
+                {heatmap.map(row => (
+                  <Fragment key={row.day}>
+                    <div className="text-xs text-gray-500 dark:text-gray-400 text-right pr-1 flex items-center justify-end">{row.day}</div>
+                    {row.hours.map((v, i) => <HeatCell key={i} value={v} />)}
+                  </Fragment>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : <NoData height={140} />}
       </ChartCard>
     </div>
   );
 }
 
 // ── TAB 4: Reach ──────────────────────────────────────────────────────────────
-function ReachTab({ reachData, posts, range, KpiCard, SectionTitle, PostCard, metricsOverview }: Props) {
+function ReachTab({ reachData, viewsData, posts, range, KpiCard, SectionTitle, PostCard, metricsOverview, metricsPosts = [] }: Props) {
   const { gridStroke, tooltipStyle } = useChartTheme();
   const periodLabel = range === '7d' ? 'últimos 7 días'
     : range === '14d' ? 'últimos 14 días'
     : range === '90d' ? 'últimos 90 días'
     : 'últimos 30 días';
-  const combined = reachData.map(d => ({ date: d.date, reach: d.value, views: Math.round(d.value * 1.9) }));
+  // Real reach/views history (28-day windows reported by Meta at each sync), joined by day.
+  const viewsByDate = new Map(viewsData.map(d => [d.date, d.value]));
+  const combined = reachData.map(d => ({ date: d.date, reach: d.value, views: viewsByDate.get(d.date) ?? null }));
+  const nPosts = metricsPosts.length;
+  const avgViews = nPosts > 0 ? Math.round(sumOf(metricsPosts.map(p => p.views || p.impressions)) / nPosts) : null;
+  const avgReach = nPosts > 0 ? Math.round(sumOf(metricsPosts.map(p => p.reach)) / nPosts) : null;
+  const reachRate = avgReach != null && metricsOverview?.totalFollowers ? (avgReach / metricsOverview.totalFollowers) * 100 : null;
   const totalImpressions = metricsOverview?.totalImpressions;
   const totalReach       = metricsOverview?.totalReach;
   return (
@@ -364,11 +360,12 @@ function ReachTab({ reachData, posts, range, KpiCard, SectionTitle, PostCard, me
         <KpiCard icon="📡" iconBg="bg-yellow-100" label="Alcance total"               value={totalReach != null ? totalReach.toLocaleString('es-CO') : '0'} sub={periodLabel} />
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <KpiCard icon="📷" iconBg="bg-indigo-100" label="Prom. vistas / post"  value="1,537" />
-        <KpiCard icon="🎯" iconBg="bg-green-100"  label="Prom. alcance / post" value="820" />
-        <KpiCard icon="📊" iconBg="bg-teal-100"   label="Tasa alcance prom."   value="7.2%" />
+        <KpiCard icon="📷" iconBg="bg-indigo-100" label="Prom. vistas / post"  value={fmtNum(avgViews)} />
+        <KpiCard icon="🎯" iconBg="bg-green-100"  label="Prom. alcance / post" value={fmtNum(avgReach)} />
+        <KpiCard icon="📊" iconBg="bg-teal-100"   label="Tasa alcance prom."   value={fmtPct(reachRate)} />
       </div>
       <ChartCard title="Historial de alcance y vistas">
+        {combined.length < 2 ? <NoData height={240} /> : (
         <ResponsiveContainer width="100%" height={240}>
           <AreaChart data={combined}>
             <defs>
@@ -390,6 +387,7 @@ function ReachTab({ reachData, posts, range, KpiCard, SectionTitle, PostCard, me
             <Legend />
           </AreaChart>
         </ResponsiveContainer>
+        )}
       </ChartCard>
       <SectionTitle>Posts con mayor alcance</SectionTitle>
       {posts.length > 0 ? (
@@ -406,14 +404,9 @@ function ReachTab({ reachData, posts, range, KpiCard, SectionTitle, PostCard, me
 }
 
 // ── TAB 5: Content ────────────────────────────────────────────────────────────
-function ContentTab({ postTypeData, postsByDay, posts, followerData, KpiCard, SectionTitle, PostCard }: Props) {
+function ContentTab({ postTypeData, postsByDay, postsByMonth, posts, followerData, KpiCard, SectionTitle, PostCard }: Props) {
   const { gridStroke, tooltipStyle } = useChartTheme();
   const total = postTypeData.reduce((a, b) => a + b.value, 0);
-  const monthlyData = Array.from({ length: 12 }, (_, i) => ({
-    month: ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][i],
-    '2025': Math.floor(Math.random() * 20 + 5),
-    '2026': Math.floor(Math.random() * 25 + 8),
-  }));
   return (
     <div className="space-y-6">
       <SectionTitle>Volumen de contenido</SectionTitle>
@@ -444,6 +437,7 @@ function ContentTab({ postTypeData, postsByDay, posts, followerData, KpiCard, Se
           )}
         </ChartCard>
         <ChartCard title="Posts por día de la semana">
+          {postsByDay.every(d => d.posts === 0) ? <NoData height={220} /> : (
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={postsByDay}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
@@ -453,20 +447,21 @@ function ContentTab({ postTypeData, postsByDay, posts, followerData, KpiCard, Se
               <Bar dataKey="posts" radius={[4, 4, 0, 0]} name="Posts" fill="#6366f1" />
             </BarChart>
           </ResponsiveContainer>
+          )}
         </ChartCard>
       </div>
-      <ChartCard title="Distribución mensual — Comparación anual">
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={monthlyData}>
-            <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-            <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#9ca3af' }} />
-            <YAxis tick={{ fontSize: 10, fill: '#9ca3af' }} width={25} />
-            <Tooltip contentStyle={tooltipStyle} />
-            <Bar dataKey="2025" fill="#d1d5db" radius={[3, 3, 0, 0]} name="2025" />
-            <Bar dataKey="2026" fill="#6366f1" radius={[3, 3, 0, 0]} name="2026" />
-            <Legend />
-          </BarChart>
-        </ResponsiveContainer>
+      <ChartCard title="Posts por mes">
+        {postsByMonth.length > 0 ? (
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={postsByMonth}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#9ca3af' }} />
+              <YAxis tick={{ fontSize: 10, fill: '#9ca3af' }} width={25} allowDecimals={false} />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Bar dataKey="posts" fill="#6366f1" radius={[3, 3, 0, 0]} name="Posts" />
+            </BarChart>
+          </ResponsiveContainer>
+        ) : <NoData height={220} />}
       </ChartCard>
       <SectionTitle>Posts recientes</SectionTitle>
       {posts.length > 0 ? (
@@ -750,8 +745,6 @@ function InsightsTab({ metricsPosts = [], metricsFollowers = [], followerData, h
   const totalReach   = metricsPosts.reduce((s, p) => s + p.reach, 0);
   const viralCoeff   = totalReach > 0 ? Math.min(100, +((totalLikes + totalComments) / totalReach * 100).toFixed(1)) : 0;
 
-  // Reels vs Posts engagement (mock split since we don't have type field)
-  const reelsData  = [{ format: 'Reels',    engagement: 7.1 }, { format: 'Posts',     engagement: 3.2 }, { format: 'Carruseles', engagement: 5.8 }];
 
   // Hashtag performance — extract #tags from captions
   const hashtagMap = new Map<string, { total: number; count: number }>();
@@ -774,23 +767,18 @@ function InsightsTab({ metricsPosts = [], metricsFollowers = [], followerData, h
     date: d.date,
     growth: i > 0 ? d.value - arr[i - 1].value : 0,
   }));
+  const hasVelocity = velocityData.length >= 3;
   const lastGrowth = velocityData.at(-1)?.growth ?? 0;
   const prevGrowth = velocityData.at(-3)?.growth ?? 0;
-  const velocityLabel = lastGrowth > prevGrowth + 1
+  const velocityLabel = !hasVelocity ? '—' : lastGrowth > prevGrowth + 1
     ? `📈 Acelerando +${lastGrowth}/día`
     : lastGrowth < prevGrowth - 1
     ? `📉 Desacelerando`
     : `➡️ Estable`;
 
-  // Best posting time from heatmap
-  let bestDay = 'Miércoles'; let bestHour = '12:00';
-  let maxVal = 0;
-  const HOURS_LIST   = ['00:00','03:00','06:00','09:00','12:00','15:00','18:00','21:00'];
-  heatmap.forEach(row => {
-    row.hours.forEach((v, hi) => {
-      if (v > maxVal) { maxVal = v; bestDay = row.day; bestHour = HOURS_LIST[hi]; }
-    });
-  });
+  // Best posting time from the real publishing history
+  const slot = bestSlot(heatmap);
+  const HOURS_LIST = HOUR_LABELS_FULL;
 
   return (
     <div className="space-y-6">
@@ -816,40 +804,34 @@ function InsightsTab({ metricsPosts = [], metricsFollowers = [], followerData, h
         </div>
         <div className="md:col-span-2">
           <ChartCard title="Reels vs Posts vs Carruseles — Engagement">
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart data={reelsData} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-                <XAxis type="number" tick={{ fontSize: 10, fill: '#9ca3af' }} unit="%" />
-                <YAxis type="category" dataKey="format" tick={{ fontSize: 11, fill: '#9ca3af' }} width={80} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="engagement" radius={[0, 6, 6, 0]} name="Eng. rate %">
-                  {reelsData.map((_, i) => <Cell key={i} fill={['#6366f1', '#ec4899', '#14b8a6'][i % 3]} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            <NoData height={180} note="Todavía no se guarda el engagement por tipo de publicación." />
           </ChartCard>
         </div>
       </div>
 
       {/* Best posting time heatmap */}
       <ChartCard title="Mejor hora para publicar — Heatmap de engagement">
-        <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mb-3">
-          Tu mejor hora: <strong>{bestDay} a las {bestHour}</strong>
-        </p>
-        <div className="overflow-x-auto">
-          <div className="inline-grid gap-1" style={{ gridTemplateColumns: `4rem repeat(8, 1.5rem)` }}>
-            <div className="text-xs text-gray-400 text-right pr-1">Hora→</div>
-            {HOURS_LIST.map(h => <div key={h} className="text-xs text-gray-400 text-center">{h.slice(0,2)}</div>)}
-            {heatmap.map(row => (
-              <>
-                <div key={row.day + '_ins'} className="text-xs text-gray-500 dark:text-gray-400 text-right pr-1 flex items-center justify-end">{row.day}</div>
-                {row.hours.map((v, i) => (
-                  <div key={i} className={`w-6 h-6 rounded-sm ${v > 70 ? 'bg-red-400' : v > 40 ? 'bg-yellow-300' : v > 10 ? 'bg-green-200' : 'bg-gray-100 dark:bg-gray-700'}`} title={`${v}%`} />
+        {hasHeat(heatmap) && slot ? (
+          <>
+            <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mb-3">
+              Tu mejor hora: <strong>{slot.day} a las {slot.hour}</strong>
+            </p>
+            <div className="overflow-x-auto">
+              <div className="inline-grid gap-1" style={{ gridTemplateColumns: `4rem repeat(8, 1.5rem)` }}>
+                <div className="text-xs text-gray-400 text-right pr-1">Hora→</div>
+                {HOURS_LIST.map(h => <div key={h} className="text-xs text-gray-400 text-center">{h.slice(0,2)}</div>)}
+                {heatmap.map(row => (
+                  <Fragment key={row.day + '_ins'}>
+                    <div className="text-xs text-gray-500 dark:text-gray-400 text-right pr-1 flex items-center justify-end">{row.day}</div>
+                    {row.hours.map((v, i) => (
+                      <div key={i} className={`w-6 h-6 rounded-sm ${v > 70 ? 'bg-red-400' : v > 40 ? 'bg-yellow-300' : v > 10 ? 'bg-green-200' : 'bg-gray-100 dark:bg-gray-700'}`} title={`${v}%`} />
+                    ))}
+                  </Fragment>
                 ))}
-              </>
-            ))}
-          </div>
-        </div>
+              </div>
+            </div>
+          </>
+        ) : <NoData height={140} />}
       </ChartCard>
 
       {/* Hashtag performance */}
@@ -877,6 +859,7 @@ function InsightsTab({ metricsPosts = [], metricsFollowers = [], followerData, h
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5 shadow-sm">
         <p className="text-base font-bold text-gray-900 dark:text-white mb-1">{velocityLabel}</p>
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">Últimos 14 días</p>
+        {!hasVelocity ? <NoData height={160} /> : (
         <ResponsiveContainer width="100%" height={160}>
           <LineChart data={velocityData}>
             <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
@@ -886,6 +869,7 @@ function InsightsTab({ metricsPosts = [], metricsFollowers = [], followerData, h
             <Line type="monotone" dataKey="growth" stroke="#6366f1" strokeWidth={2} dot={false} name="Crecimiento/día" />
           </LineChart>
         </ResponsiveContainer>
+        )}
       </div>
     </div>
   );

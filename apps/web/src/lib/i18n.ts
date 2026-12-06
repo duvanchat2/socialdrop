@@ -179,6 +179,9 @@ const EN: Record<string, string> = {
   "opcional": "optional",
   "Descripción del video…": "Video description…",
   "separados por coma": "comma separated",
+  // ── added for screens (T8 part 2)
+  "Sin datos todavía": "No data yet",
+  "Conecta tus cuentas y pulsa «Sync ahora» para recopilar datos.": "Connect your accounts and press “Sync now” to collect data.",
 };
 
 let current: Lang = 'es';

@@ -44,3 +44,45 @@ describe('MetricsService insights (Graph v25 metrics)', () => {
     expect(await svc().fetchInsightRows('u')).toBeNull();
   });
 });
+
+describe('MetricsService.getHistory (real series for Analytics)', () => {
+  const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
+
+  it('builds one point per day (last sync wins), sums platforms, and leaves gaps instead of inventing data', async () => {
+    const prisma = {
+      platformMetrics: { findMany: vi.fn().mockResolvedValue([
+        { platform: 'INSTAGRAM', followersCount: 1000, reachTotal: 50, impressionsTotal: 100, recordedAt: day('2026-12-01') },
+        { platform: 'INSTAGRAM', followersCount: 1010, reachTotal: 60, impressionsTotal: 120, recordedAt: new Date('2026-12-01T18:00:00Z') },
+        { platform: 'FACEBOOK',  followersCount: 170,  reachTotal: null, impressionsTotal: null, recordedAt: day('2026-12-01') },
+        { platform: 'INSTAGRAM', followersCount: 1020, reachTotal: 70, impressionsTotal: 130, recordedAt: day('2026-12-03') },
+      ]) },
+      postAnalytics: { findMany: vi.fn().mockResolvedValue([
+        { publishedAt: day('2026-12-02'), recordedAt: day('2026-12-05'), likes: 4, comments: 1, saves: 2, shares: 3, reach: 100 },
+        { publishedAt: null, recordedAt: day('2026-12-02'), likes: 6, comments: 0, saves: 0, shares: 0, reach: 100 },
+      ]) },
+      post: { findMany: vi.fn().mockResolvedValue([
+        { metadata: null, media: [{ mediaType: 'IMAGE' }] },
+        { metadata: null, media: [{ mediaType: 'IMAGE' }, { mediaType: 'IMAGE' }] },
+        { metadata: { instagramType: 'REEL' }, media: [{ mediaType: 'VIDEO' }] },
+      ]) },
+    };
+    const svc = new MetricsService(prisma as any, { get: () => undefined } as any);
+    const h = await svc.getHistory('ws1', undefined, '30d');
+
+    expect(h.followers).toEqual([{ date: '2026-12-01', value: 1010 + 170 }, { date: '2026-12-03', value: 1020 }]);
+    expect(h.reach).toEqual([{ date: '2026-12-01', value: 60 }, { date: '2026-12-03', value: 70 }]); // FB null reach is not counted as 0 data
+    expect(h.views).toEqual([{ date: '2026-12-01', value: 120 }, { date: '2026-12-03', value: 130 }]);
+    expect(h.likes).toEqual([{ date: '2026-12-02', value: 10 }]);
+    expect(h.engagement).toEqual([{ date: '2026-12-02', value: 8 }]); // (likes 10 + comments 1 + saves 2 + shares 3) / reach 200
+    expect(h.contentMix).toEqual({ photos: 1, carousels: 1, reels: 1 });
+    expect(h.postsByWeekday.reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
+  it('returns empty series (no invented points) when there is no data', async () => {
+    const prisma = { platformMetrics: { findMany: vi.fn().mockResolvedValue([]) }, postAnalytics: { findMany: vi.fn().mockResolvedValue([]) }, post: { findMany: vi.fn().mockResolvedValue([]) } };
+    const h = await new MetricsService(prisma as any, { get: () => undefined } as any).getHistory('ws1', 'INSTAGRAM', '7d');
+    expect(h.followers).toEqual([]);
+    expect(h.contentMix).toEqual({ photos: 0, carousels: 0, reels: 0 });
+    expect(h.postsByWeekday).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+});

@@ -98,23 +98,24 @@ function HeatCell({ value }: { value: number }) {
   return <div className={`w-6 h-6 rounded-sm ${bg}`} title={`${value}%`} />;
 }
 
-function makeDays(n: number, base: number, variance: number) {
-  const out = [];
-  const now = new Date();
-  for (let i = n; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    out.push({
-      date: d.toLocaleDateString('es-CO', { month: 'short', day: 'numeric' }),
-      value: Math.max(0, Math.round(base + (Math.random() - 0.5) * variance)),
-    });
-  }
-  return out;
-}
+const DAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const DAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const HOUR_BUCKETS = [0, 3, 6, 9, 12, 15, 18, 21];
+const MONTHS_ES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const MONTHS_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const HOURS = ['00', '03', '06', '09', '12', '15', '18', '21'];
-const HEATMAP = DAYS.map(d => ({ day: d, hours: HOURS.map(() => Math.round(Math.random() * 100)) }));
+interface SeriesPoint { date: string; value: number }
+interface MetricsHistory {
+  followers: SeriesPoint[]; reach: SeriesPoint[]; views: SeriesPoint[]; engagement: SeriesPoint[];
+  likes: SeriesPoint[]; comments: SeriesPoint[]; saves: SeriesPoint[]; shares: SeriesPoint[];
+  postsByWeekday: number[]; postsByMonth: { month: string; posts: number }[];
+  contentMix: { photos: number; carousels: number; reels: number };
+}
+const EMPTY_HISTORY: MetricsHistory = {
+  followers: [], reach: [], views: [], engagement: [], likes: [], comments: [], saves: [], shares: [],
+  postsByWeekday: [0, 0, 0, 0, 0, 0, 0], postsByMonth: [], contentMix: { photos: 0, carousels: 0, reels: 0 },
+};
+
 
 // ── Real data from the official Meta APIs (Instagram Graph API / Facebook Pages API) ──────────
 interface PlatformSnapshot {
@@ -203,7 +204,7 @@ function MetaDataPanel({ range, platform }: { range: Range; platform: string }) 
 export default function AnalyticsPage() {
   const qc = useQueryClient();
   const reviewMode = useReviewMode();
-  const { t } = useT();
+  const { t, lang } = useT();
   const [tab, setTab]           = useState<Tab>('meta');
   const [range, setRange]       = useState<Range>('30d');
   const [platform, setPlatform] = useState<string>('ALL');
@@ -231,6 +232,17 @@ export default function AnalyticsPage() {
     queryKey: ['metrics-posts', platform, range],
     queryFn: () => apiFetch<MetricPost[]>(
       `/api/metrics/posts?userId=demo-user${platformParam}&limit=25&period=${range}`,
+    ),
+  });
+  // Real series for the charts (no generated data): empty arrays render as "no data yet".
+  const { data: history = EMPTY_HISTORY } = useQuery({
+    queryKey: ['metrics-history', platform, range],
+    queryFn: () => apiFetch<MetricsHistory>(`/api/metrics/history?period=${range}${platformParam}`),
+  });
+  const { data: bestTimes } = useQuery({
+    queryKey: ['stats-best-times', platform],
+    queryFn: () => apiFetch<{ heatmap: { dayOfWeek: number; hour: number; avgEngagement: number; count: number }[] }>(
+      `/api/stats/best-times${platform !== 'ALL' ? `?platform=${platform}` : ''}`,
     ),
   });
   const { data: metricsOverview } = useQuery({
@@ -298,21 +310,51 @@ export default function AnalyticsPage() {
   // ── Derived data ───────────────────────────────────────────────────────────
   const published      = overview?.published ?? 0;
   const total          = overview?.total ?? 0;
-  const nDays          = range === '7d' ? 7 : range === '14d' ? 14 : range === '90d' ? 90 : 30;
-  const followerData   = makeDays(nDays, metricsOverview?.totalFollowers || 1240, 80);
-  const engagementData = makeDays(nDays, 3.8, 1.5);
-  const reachData      = makeDays(nDays, metricsOverview?.totalReach || 4200, 600);
-  const likesData      = makeDays(nDays, 48, 20);
-  const commentsData   = makeDays(nDays, 12, 8);
-  const savesData      = makeDays(nDays, 22, 10);
-  const sharesData     = makeDays(nDays, 8, 5);
-  const gainedLost     = DAYS.map(d => ({ day: d, gained: Math.round(Math.random() * 60 + 10), lost: -Math.round(Math.random() * 20) }));
-  const postTypeData   = [
-    { type: 'Posts',    value: Math.round(total * 0.5) || 4 },
-    { type: 'Carrusel', value: Math.round(total * 0.3) || 2 },
-    { type: 'Reels',    value: Math.round(total * 0.2) || 1 },
+  const loc = lang === 'en' ? 'en-US' : 'es-CO';
+  const fmtDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(loc, { month: 'short', day: 'numeric' });
+  const withLabels = (pts: SeriesPoint[]) => pts.map((d) => ({ date: fmtDay(d.date), value: d.value }));
+  const followerData   = withLabels(history.followers);
+  const engagementData = withLabels(history.engagement);
+  const reachData      = withLabels(history.reach);
+  const viewsData      = withLabels(history.views);
+  const likesData      = withLabels(history.likes);
+  const commentsData   = withLabels(history.comments);
+  const savesData      = withLabels(history.saves);
+  const sharesData     = withLabels(history.shares);
+  // Net follower change between consecutive syncs (Meta does not give gained/lost separately).
+  const gainedLost = history.followers.slice(1).map((d, i) => {
+    const diff = d.value - history.followers[i].value;
+    return { day: fmtDay(d.date), gained: Math.max(diff, 0), lost: Math.min(diff, 0) };
+  });
+  const postTypeData = [
+    { type: lang === 'en' ? 'Photos' : 'Fotos', value: history.contentMix.photos },
+    { type: lang === 'en' ? 'Carousels' : 'Carrusel', value: history.contentMix.carousels },
+    { type: 'Reels', value: history.contentMix.reels },
   ];
-  const postsByDay = DAYS.map(d => ({ day: d, posts: Math.floor(Math.random() * 5) }));
+  const DAYS = lang === 'en' ? DAYS_EN : DAYS_ES;
+  const weekdayOrder = [1, 2, 3, 4, 5, 6, 0]; // Monday first; API uses Sunday = 0
+  const postsByDay = DAYS.map((d, i) => ({ day: d, posts: history.postsByWeekday[weekdayOrder[i]] ?? 0 }));
+  const MONTHS = lang === 'en' ? MONTHS_EN : MONTHS_ES;
+  const postsByMonth = history.postsByMonth.map((m) => ({
+    month: `${MONTHS[parseInt(m.month.slice(5, 7), 10) - 1] ?? m.month} ${m.month.slice(2, 4)}`,
+    posts: m.posts,
+  }));
+  // Heatmap from real publishing history (3-hour buckets, scaled 0-100). Empty = no data yet.
+  const heatmap = (() => {
+    const cells = (bestTimes?.heatmap ?? []).filter((c) => c.count > 0);
+    if (cells.length === 0) return [] as { day: string; hours: number[] }[];
+    const useEngagement = cells.some((c) => c.avgEngagement > 0);
+    const score = (c: { avgEngagement: number; count: number }) => (useEngagement ? c.avgEngagement : c.count);
+    const max = Math.max(...cells.map(score));
+    return DAYS.map((day, i) => ({
+      day,
+      hours: HOUR_BUCKETS.map((h) => {
+        const inBucket = cells.filter((c) => c.dayOfWeek === weekdayOrder[i] && c.hour >= h && c.hour < h + 3);
+        const best = inBucket.length ? Math.max(...inBucket.map(score)) : 0;
+        return max > 0 ? Math.round((best / max) * 100) : 0;
+      }),
+    }));
+  })();
 
   // The demo tabs below chart sample data, not API data. The Meta App Review account only sees the real-data tab.
   const ALL_TABS: { id: Tab; label: string }[] = [
@@ -458,7 +500,9 @@ export default function AnalyticsPage() {
             gainedLost={gainedLost}
             postTypeData={postTypeData}
             postsByDay={postsByDay}
-            heatmap={HEATMAP}
+            postsByMonth={postsByMonth}
+            viewsData={viewsData}
+            heatmap={heatmap}
             published={published}
             total={total}
             KpiCard={KpiCard}

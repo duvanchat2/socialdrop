@@ -596,6 +596,93 @@ export class MetricsService {
     return results.filter(Boolean);
   }
 
+  /**
+   * Real time series for the Analytics charts (replaces the sample curves the web used to generate).
+   * - Account series come from PlatformMetrics: one point per day (the last sync of that day, summed
+   *   across platforms). reach/views are the 28-day windows Meta reports at each sync.
+   * - Post series come from PostAnalytics grouped by the day the post was published.
+   * Days with no sync/post simply have no point: the web shows "no data yet" for < 2 points.
+   */
+  async getHistory(workspaceId: string, platform?: string, period?: string) {
+    const since = this.periodToSince(period ?? '30d') as Date;
+    const platformWhere = platform && platform !== 'ALL' ? { platform } : {};
+    const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+
+    const [snaps, posts, published] = await Promise.all([
+      this.prisma.platformMetrics.findMany({
+        where: { workspaceId, ...platformWhere, recordedAt: { gte: since } },
+        orderBy: { recordedAt: 'asc' },
+      }),
+      this.prisma.postAnalytics.findMany({
+        where: { workspaceId, ...platformWhere, ...this.postDateFilter(since) },
+      }),
+      this.prisma.post.findMany({
+        where: { workspaceId, status: 'PUBLISHED', scheduledAt: { gte: since } },
+        select: { metadata: true, media: { select: { mediaType: true } } },
+      }),
+    ]);
+
+    // Last snapshot per (day, platform), then sum the platforms of each day.
+    const lastPerDayPlatform = new Map<string, (typeof snaps)[number]>();
+    for (const r of snaps) lastPerDayPlatform.set(`${dayKey(r.recordedAt)}|${r.platform}`, r);
+    const byDay = new Map<string, { followers: number; reach: number; views: number; hasReach: boolean; hasViews: boolean }>();
+    for (const [key, r] of lastPerDayPlatform) {
+      const day = key.slice(0, 10);
+      const acc = byDay.get(day) ?? { followers: 0, reach: 0, views: 0, hasReach: false, hasViews: false };
+      acc.followers += r.followersCount ?? 0;
+      if (r.reachTotal != null) { acc.reach += r.reachTotal; acc.hasReach = true; }
+      if (r.impressionsTotal != null) { acc.views += r.impressionsTotal; acc.hasViews = true; }
+      byDay.set(day, acc);
+    }
+    const days = [...byDay.keys()].sort();
+    const followers = days.map((date) => ({ date, value: byDay.get(date)!.followers }));
+    const reach = days.filter((d) => byDay.get(d)!.hasReach).map((date) => ({ date, value: byDay.get(date)!.reach }));
+    const views = days.filter((d) => byDay.get(d)!.hasViews).map((date) => ({ date, value: byDay.get(date)!.views }));
+
+    // Per-post sums by publication day.
+    const postDay = new Map<string, { likes: number; comments: number; saves: number; shares: number; reach: number; posts: number }>();
+    const postsByWeekday = [0, 0, 0, 0, 0, 0, 0]; // Sunday = 0
+    const postsByMonth = new Map<string, number>();
+    for (const p of posts) {
+      const when = p.publishedAt ?? p.recordedAt;
+      const key = dayKey(when);
+      const acc = postDay.get(key) ?? { likes: 0, comments: 0, saves: 0, shares: 0, reach: 0, posts: 0 };
+      acc.likes += p.likes; acc.comments += p.comments; acc.saves += p.saves; acc.shares += p.shares;
+      acc.reach += p.reach; acc.posts += 1;
+      postDay.set(key, acc);
+      postsByWeekday[when.getUTCDay()] += 1;
+      const month = key.slice(0, 7);
+      postsByMonth.set(month, (postsByMonth.get(month) ?? 0) + 1);
+    }
+    const postDays = [...postDay.keys()].sort();
+    const series = (pick: (a: { likes: number; comments: number; saves: number; shares: number; reach: number }) => number) =>
+      postDays.map((date) => ({ date, value: pick(postDay.get(date)!) }));
+    const engagement = postDays
+      .filter((d) => postDay.get(d)!.reach > 0)
+      .map((date) => {
+        const a = postDay.get(date)!;
+        return { date, value: Math.round(((a.likes + a.comments + a.saves + a.shares) / a.reach) * 10000) / 100 };
+      });
+
+    // Content mix from our own posts: single image, carousel (>1 media) or reel/video.
+    const contentMix = { photos: 0, carousels: 0, reels: 0 };
+    for (const p of published) {
+      const meta = (p.metadata ?? {}) as { instagramType?: string };
+      if (meta.instagramType === 'REEL' || p.media.some((m) => m.mediaType === 'VIDEO')) contentMix.reels += 1;
+      else if (p.media.length > 1) contentMix.carousels += 1;
+      else contentMix.photos += 1;
+    }
+
+    return {
+      followers, reach, views, engagement,
+      likes: series((a) => a.likes), comments: series((a) => a.comments),
+      saves: series((a) => a.saves), shares: series((a) => a.shares),
+      postsByWeekday,
+      postsByMonth: [...postsByMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, count]) => ({ month, posts: count })),
+      contentMix,
+    };
+  }
+
   private postDateFilter(since: Date | undefined) {
     if (!since) return {};
     // Some posts have null publishedAt (API didn't return timestamp).

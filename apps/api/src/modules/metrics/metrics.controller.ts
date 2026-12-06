@@ -37,6 +37,18 @@ export class MetricsController {
     return this.metricsService.getLatestFollowers(workspaceId, platform, period);
   }
 
+  @Get('history')
+  @ApiOperation({ summary: 'Real daily series (followers, reach, views, engagement, likes, ...) for the Analytics charts' })
+  @ApiQuery({ name: 'platform', required: false })
+  @ApiQuery({ name: 'period', required: false, description: '7d | 14d | 30d | 90d' })
+  async getHistory(
+    @ActiveWorkspace() workspaceId: string,
+    @Query('platform') platform?: string,
+    @Query('period') period?: string,
+  ) {
+    return this.metricsService.getHistory(workspaceId, platform, period);
+  }
+
   @Get('posts')
   @ApiOperation({ summary: 'Get real post metrics: likes, reach, impressions from DB' })
   @ApiQuery({ name: 'platform', required: false })
