@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Platform } from '@socialdrop/shared';
 import type { AuthResult, TokenResult, PostContent, PublishResult } from '@socialdrop/shared';
 import { SocialAbstract, RefreshTokenError } from '../social-abstract.js';
-import { GRAPH_API_BASE, GRAPH_API_VERSION, graphFetch } from '../graph-api.js';
+import { GRAPH_API_BASE, graphFetch } from '../graph-api.js';
+import { buildMetaAuthUrl } from '../meta-oauth.js';
 
 interface IgApiResponse {
   id?: string;
@@ -114,25 +115,19 @@ export class InstagramProvider extends SocialAbstract {
   }
 
   generateAuthUrl(userId: string): string {
-    const baseScopes = ['instagram_basic', 'instagram_content_publish', 'pages_show_list'];
-    // Messaging/comment-reply scopes require Meta App Review — only requested
-    // once that review is approved, so OAuth doesn't fail for every user in
-    // the meantime (see docs/prs/PR-30.md).
-    const messagingScopes = ['instagram_manage_messages', 'instagram_manage_comments'];
-    const scopes = this.config.get<string>('ENABLE_MESSAGING_SCOPES') === 'true'
-      ? [...baseScopes, ...messagingScopes]
-      : baseScopes;
-
-    const params = new URLSearchParams({
-      client_id: this.config.get<string>('INSTAGRAM_APP_ID', ''),
-      redirect_uri: this.config.get<string>('INSTAGRAM_REDIRECT_URI', ''),
-      scope: scopes.join(','),
-      response_type: 'code',
+    // Single Meta login with the 6 App Review permissions (see meta-oauth.ts).
+    return buildMetaAuthUrl({
+      clientId: this.config.get<string>('INSTAGRAM_APP_ID', ''),
+      redirectUri: this.config.get<string>('INSTAGRAM_REDIRECT_URI', ''),
       state: userId,
     });
-    return `https://www.facebook.com/${GRAPH_API_VERSION}/dialog/oauth?${params}`;
   }
 
+  /**
+   * @deprecated Legacy single-account flow driven by INSTAGRAM_ACCOUNT_ID. The Connect flow
+   * now goes through MetaConnectService (/me/accounts + page selector); kept only to satisfy
+   * the provider interface.
+   */
   async authenticate(code: string, userId: string): Promise<AuthResult> {
     const params = new URLSearchParams({
       client_id: this.config.get<string>('INSTAGRAM_APP_ID', ''),
@@ -177,10 +172,11 @@ export class InstagramProvider extends SocialAbstract {
   }
 
   async post(accessToken: string, content: PostContent): Promise<PublishResult> {
-    const igUserId = content.profileId || this.config.get<string>('INSTAGRAM_ACCOUNT_ID', '');
+    // Always publish with the Instagram account the user connected (stored profileId), never an .env account.
+    const igUserId = content.profileId;
     this.logger.log(`[Instagram] post() igUserId=${igUserId} mediaUrls=${JSON.stringify(content.mediaUrls)} mediaType=${content.mediaType}`);
 
-    if (!igUserId) throw new Error('[Instagram] No profileId on the integration and INSTAGRAM_ACCOUNT_ID env var is not set');
+    if (!igUserId) throw new Error('[Instagram] No Instagram account selected: reconnect Instagram from Integrations');
 
     const delays = [1000, 5000, 15000];
     let lastError: Error = new Error('Unknown error');

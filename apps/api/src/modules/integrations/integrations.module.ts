@@ -9,10 +9,12 @@ import {
   YoutubeProvider,
 } from '@socialdrop/integrations';
 import { IntegrationsController } from './integrations.controller.js';
+import { MetaConnectService } from './meta-connect.service.js';
 
 @Module({
   controllers: [IntegrationsController],
   providers: [
+    MetaConnectService,
     IntegrationManager,
     InstagramProvider,
     TwitterProvider,

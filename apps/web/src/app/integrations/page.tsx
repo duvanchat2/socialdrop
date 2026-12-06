@@ -18,6 +18,14 @@ interface Integration {
   id: string; platform: string; accountName?: string; createdAt: string; needsReauth: boolean;
 }
 
+interface PageOption { id: string; name: string; instagramUsername: string | null }
+
+const ERROR_MESSAGES: Record<string, string> = {
+  denied: 'Cancelaste la autorización en Meta. No se conectó ninguna cuenta.',
+  no_pages: 'Meta no devolvió ninguna página de Facebook. Vuelve a conectar y selecciona al menos una página.',
+  meta_login: 'No se pudo completar el inicio de sesión con Meta. Inténtalo de nuevo.',
+};
+
 export default function IntegrationsPage() {
   const qc = useQueryClient();
   const [userId] = useState('demo-user');
@@ -36,6 +44,47 @@ export default function IntegrationsPage() {
       window.history.replaceState({}, '', url.toString());
     }
   }, [searchParams, qc]);
+
+  // ?error=... after a failed/cancelled Meta login
+  useEffect(() => {
+    const error = searchParams.get('error');
+    if (error) {
+      toast.error(ERROR_MESSAGES[error] ?? 'No se pudo conectar la cuenta.');
+      const url = new URL(window.location.href);
+      url.searchParams.delete('error');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, [searchParams]);
+
+  // ?select=<pendingId>: the user granted several pages — let them pick one.
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  useEffect(() => {
+    const select = searchParams.get('select');
+    if (select) {
+      setPendingId(select);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('select');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, [searchParams]);
+
+  const { data: pageOptions = [], isError: pagesError } = useQuery({
+    queryKey: ['meta-pending', pendingId],
+    queryFn: () => apiFetch<PageOption[]>(`/api/integrations/meta/pending/${pendingId}`),
+    enabled: !!pendingId,
+    retry: false,
+  });
+
+  const selectMutation = useMutation({
+    mutationFn: (pageId: string) =>
+      apiFetch('/api/integrations/meta/select', { method: 'POST', body: JSON.stringify({ pendingId, pageId }) }),
+    onSuccess: () => {
+      setPendingId(null);
+      qc.invalidateQueries({ queryKey: ['integrations'] });
+      toast.success('✅ Página y cuenta de Instagram conectadas');
+    },
+    onError: (e: Error) => toast.error(`Error: ${e.message}`),
+  });
 
   const { data: integrations = [], isLoading } = useQuery({
     queryKey: ['integrations'],
@@ -66,6 +115,34 @@ export default function IntegrationsPage() {
         Conecta tus redes sociales para empezar a programar publicaciones.
         Haz clic en <strong>Conectar</strong> y autoriza la aplicación en cada plataforma.
       </p>
+
+      {pendingId && (
+        <div className="bg-gray-900 border border-indigo-700 rounded-xl p-5 space-y-3" role="dialog" aria-label="Selecciona una página">
+          <h2 className="font-semibold text-white">Elige la página de Facebook (y su Instagram) que quieres conectar</h2>
+          {pagesError && <p className="text-sm text-red-300">La selección expiró. Vuelve a pulsar Conectar.</p>}
+          {!pagesError && pageOptions.length === 0 && <Loader2 className="animate-spin text-gray-400" size={18} />}
+          <ul className="space-y-2">
+            {pageOptions.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-3 bg-gray-800/60 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-sm text-white">{o.name}</p>
+                  <p className="text-xs text-gray-400">
+                    {o.instagramUsername ? `Instagram: @${o.instagramUsername}` : 'Sin cuenta de Instagram vinculada'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => selectMutation.mutate(o.id)}
+                  disabled={selectMutation.isPending}
+                  className="px-3 py-1.5 bg-indigo-700 hover:bg-indigo-600 rounded-lg text-sm text-white disabled:opacity-50"
+                >
+                  Conectar
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button onClick={() => setPendingId(null)} className="text-xs text-gray-400 hover:text-gray-200">Cancelar</button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {PLATFORMS.map(({ id, label, color, bg }) => {
