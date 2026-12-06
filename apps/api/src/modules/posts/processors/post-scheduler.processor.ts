@@ -29,7 +29,9 @@ interface DeleteMediaJobData {
   mediaUrls: string[];
 }
 
-@Processor('post-scheduler')
+// lockDuration: a publish (media container + polling) can take a while; a longer lock keeps BullMQ from
+// declaring the job "stalled" and running it a second time (which double-posted to Instagram).
+@Processor('post-scheduler', { lockDuration: 120_000 })
 export class PostSchedulerProcessor extends WorkerHost implements OnModuleInit {
   private readonly logger = new Logger(PostSchedulerProcessor.name);
 
@@ -253,7 +255,39 @@ export class PostSchedulerProcessor extends WorkerHost implements OnModuleInit {
     return { scanned: pendingPosts.length };
   }
 
+  /**
+   * Idempotent entry point for publishing one PostIntegration. The same job can be delivered twice
+   * (BullMQ stalled-job recovery, duplicate enqueue), and publishing is not idempotent on Meta's side:
+   * a second run creates a second Instagram post. Two guards:
+   *  1. already published (status PUBLISHED or a stored platformPostId) -> skip;
+   *  2. a short Redis lock per PostIntegration so two concurrent runs cannot both publish.
+   * The lock is always released, so a failed attempt can still be retried by BullMQ or the scanner.
+   */
   private async publishPost(postIntegrationId: string) {
+    const current = await this.prisma.postIntegration.findUnique({
+      where: { id: postIntegrationId },
+      select: { status: true, platformPostId: true },
+    });
+    if (current && (current.status === 'PUBLISHED' || current.platformPostId)) {
+      this.logger.warn(`[Scheduler] Skipping duplicate publish: postIntegration=${postIntegrationId} is already published (${current.platformPostId ?? 'no id'})`);
+      return;
+    }
+
+    const client = await this.schedulerQueue.client;
+    const lockKey = `publish-lock:${postIntegrationId}`;
+    const acquired = await client.set(lockKey, String(Date.now()), 'EX', 300, 'NX');
+    if (acquired !== 'OK') {
+      this.logger.warn(`[Scheduler] Skipping publish: another worker is already publishing postIntegration=${postIntegrationId}`);
+      return;
+    }
+    try {
+      await this.doPublishPost(postIntegrationId);
+    } finally {
+      await client.del(lockKey).catch(() => undefined);
+    }
+  }
+
+  private async doPublishPost(postIntegrationId: string) {
     const pi = await this.prisma.postIntegration.findUniqueOrThrow({
       where: { id: postIntegrationId },
       include: {
