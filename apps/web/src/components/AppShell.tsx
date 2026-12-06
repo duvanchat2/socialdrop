@@ -13,7 +13,7 @@ import {
 import { useTheme, isLightThemeEnabled } from './ThemeProvider';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { useReviewState } from '@/lib/useReviewMode';
-import { isFullAccess } from '@/lib/reviewState';
+import { canSee } from '@/lib/reviewState';
 import { useT, setLang } from '@/lib/i18n';
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
@@ -67,16 +67,16 @@ const NAV_GROUPS = [
 function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: () => void }) {
   const pathname = usePathname();
   // Meta App Review account: "Competencia" reads accounts that are not the user's own, so hide it.
-  const fullAccess = isFullAccess(useReviewState()); // fails closed: hidden until the server confirms a normal account
+  const reviewState = useReviewState(); // fails closed: restricted sections stay hidden until confirmed normal
   const { t } = useT();
-  const HIDDEN_IN_REVIEW = ['/competitors'];
   return (
     <>
       {NAV_GROUPS.map((rawGroup, i) => {
         const group = {
           ...rawGroup,
-          items: rawGroup.items.filter((item) => fullAccess || !HIDDEN_IN_REVIEW.includes(item.href)),
+          items: rawGroup.items.filter((item) => canSee(item.href, reviewState)),
         };
+        if (group.items.length === 0) return null;
         return (
         <div key={group.label ?? `group-${i}`} className={i > 0 ? 'pt-4' : undefined}>
           {group.label && !collapsed && (
@@ -126,6 +126,7 @@ function Sidebar({
   onToggleCollapsed: () => void;
 }) {
   const { t } = useT();
+  const reviewState = useReviewState();
   return (
     <>
       {mobileOpen && (
@@ -170,9 +171,11 @@ function Sidebar({
         </nav>
         {!collapsed && (
           <div className="p-4 text-xs text-ink-muted space-y-2">
-            <Link href="/debug" className="flex items-center gap-1.5 hover:text-ink transition-colors">
-              <Terminal size={12} /> Debug Logs
-            </Link>
+            {canSee('/debug', reviewState) && (
+              <Link href="/debug" className="flex items-center gap-1.5 hover:text-ink transition-colors">
+                <Terminal size={12} /> Debug Logs
+              </Link>
+            )}
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               <Link href="/privacy" className="hover:text-ink transition-colors">{t('Privacidad')}</Link>
               <Link href="/terms" className="hover:text-ink transition-colors">{t('Términos')}</Link>

@@ -14,3 +14,10 @@ export function resolveReviewState(isSuccess: boolean, data: { reviewMode?: bool
 
 /** Full (unrestricted) UI is only allowed once the server has confirmed this is a normal account. */
 export const isFullAccess = (state: ReviewState): boolean => state === 'normal';
+
+/** Sections the Meta review account (and any not-yet-confirmed session) must not see. */
+export const HIDDEN_IN_REVIEW: readonly string[] = ['/competitors', '/inbox', '/flows', '/sequences', '/youtube', '/debug'];
+
+/** True when `href` may be shown for this review state. */
+export const canSee = (href: string, state: ReviewState): boolean =>
+  isFullAccess(state) || !HIDDEN_IN_REVIEW.includes(href);
