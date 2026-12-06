@@ -23,7 +23,7 @@ interface PageOption { id: string; name: string; instagramUsername: string | nul
 
 const ERROR_MESSAGES: Record<string, string> = {
   denied: 'Cancelaste la autorización en Meta. No se conectó ninguna cuenta.',
-  no_pages: 'Meta no devolvió ninguna página de Facebook. Vuelve a conectar y selecciona al menos una página.',
+  no_pages: 'Meta no devolvió ninguna página de Facebook. Vuelve a conectar y, en «Editar configuración», marca tu página y tu cuenta de Instagram. Si ya lo hiciste, la página puede estar gestionada desde un portafolio comercial: tu usuario necesita acceso directo como administrador.',
   meta_login: 'No se pudo completar el inicio de sesión con Meta. Inténtalo de nuevo.',
 };
 

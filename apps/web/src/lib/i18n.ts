@@ -38,7 +38,7 @@ const EN: Record<string, string> = {
   'La selección expiró. Vuelve a pulsar Conectar.': 'The selection expired. Press Connect again.',
   '✅ Página y cuenta de Instagram conectadas': '✅ Page and Instagram account connected',
   'Cancelaste la autorización en Meta. No se conectó ninguna cuenta.': 'You cancelled the authorization on Meta. No account was connected.',
-  'Meta no devolvió ninguna página de Facebook. Vuelve a conectar y selecciona al menos una página.': 'Meta returned no Facebook Pages. Connect again and select at least one Page.',
+  'Meta no devolvió ninguna página de Facebook. Vuelve a conectar y, en «Editar configuración», marca tu página y tu cuenta de Instagram. Si ya lo hiciste, la página puede estar gestionada desde un portafolio comercial: tu usuario necesita acceso directo como administrador.': 'Meta returned no Facebook Pages. Connect again and, under “Edit settings”, select your Page and Instagram account. If you already did, the Page may be managed through a business portfolio: your user needs direct admin access to it.',
   'No se pudo completar el inicio de sesión con Meta. Inténtalo de nuevo.': 'Could not complete the Meta login. Please try again.',
   'No se pudo conectar la cuenta.': 'Could not connect the account.',
   // Analytics

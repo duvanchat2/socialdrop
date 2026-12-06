@@ -37,12 +37,12 @@ const json = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 400, json: 
 describe('MetaConnectService', () => {
   beforeEach(() => { redisStore.clear(); vi.clearAllMocks(); });
 
-  it('lists pages via /me/accounts with the requested fields and drops pages without a token', async () => {
+  it('lists pages via /me/accounts with the requested fields and drops pages for which no token can be obtained', async () => {
     graphFetchMock.mockResolvedValue(json({ data: [pageWithIg, { id: 'x', name: 'no token' }] }));
     const pages = await svc().listPages('USERTOK');
     const url = graphFetchMock.mock.calls[0][0] as string;
     expect(url).toContain('/me/accounts?');
-    expect(decodeURIComponent(url)).toContain('fields=id,name,access_token,instagram_business_account{id,username}');
+    expect(decodeURIComponent(url)).toContain('fields=id,name,access_token,tasks,instagram_business_account{id,username}');
     expect(pages.map((p) => p.id)).toEqual(['p1']);
   });
 
@@ -79,5 +79,23 @@ describe('MetaConnectService', () => {
     await s.selectPending(id, 'p2', 'ws1');
     expect(prisma.integration.upsert.mock.calls[0][0].create).toMatchObject({ profileId: 'p2' });
     await expect(s.getPendingOptions(id, 'ws1')).rejects.toThrow(/expired/);
+  });
+
+  it('recovers a page that /me/accounts returns without a token by asking Meta for its token', async () => {
+    graphFetchMock
+      .mockResolvedValueOnce(json({ data: [{ id: 'p9', name: 'No token page', tasks: ['CREATE_CONTENT'], instagram_business_account: { id: 'ig9', username: 'x' } }] }))
+      .mockResolvedValueOnce(json({ access_token: 'RECOVERED' }));
+    const pages = await svc().listPages('USERTOK');
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toMatchObject({ id: 'p9', access_token: 'RECOVERED' });
+    expect(decodeURIComponent(graphFetchMock.mock.calls[1][0] as string)).toContain('/p9?fields=access_token');
+  });
+
+  it('returns no pages (and checks which permissions were granted) when Meta lists none', async () => {
+    graphFetchMock
+      .mockResolvedValueOnce(json({ data: [] }))
+      .mockResolvedValueOnce(json({ data: [{ permission: 'pages_show_list', status: 'granted' }, { permission: 'pages_manage_posts', status: 'declined' }] }));
+    expect(await svc().listPages('USERTOK')).toEqual([]);
+    expect(graphFetchMock.mock.calls[1][0] as string).toContain('/me/permissions');
   });
 });

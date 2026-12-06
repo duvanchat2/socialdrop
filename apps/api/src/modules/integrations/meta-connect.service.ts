@@ -91,17 +91,62 @@ export class MetaConnectService {
     return long.access_token ?? short.access_token;
   }
 
-  /** Pages the user granted (id, name, page token, linked Instagram business account). */
+  /**
+   * Pages the user granted (id, name, page token, linked Instagram business account).
+   * A page returned WITHOUT an access_token (it can happen when the user reaches the page through a
+   * business portfolio with limited tasks) is no longer dropped silently: we ask Meta for its token
+   * directly, and log what happened (counts, ids, tasks, granted permissions — never tokens) so an
+   * empty result can be diagnosed from the server log.
+   */
   async listPages(userToken: string): Promise<MetaPage[]> {
-    const fields = 'id,name,access_token,instagram_business_account{id,username}';
+    const fields = 'id,name,access_token,tasks,instagram_business_account{id,username}';
     const res = await graphFetch(
       `${GRAPH_API_BASE}/me/accounts?${new URLSearchParams({ fields, limit: '100', access_token: userToken })}`,
     );
-    const body = (await res.json()) as { data?: MetaPage[]; error?: { message?: string } };
+    const body = (await res.json()) as { data?: Array<MetaPage & { tasks?: string[] }>; error?: { message?: string } };
     if (!res.ok || !body.data) {
       throw new HttpException(`Could not list Facebook pages: ${body.error?.message ?? res.status}`, HttpStatus.BAD_GATEWAY);
     }
-    return body.data.filter((p) => !!p.access_token);
+
+    const usable: MetaPage[] = [];
+    for (const page of body.data) {
+      if (page.access_token) { usable.push(page); continue; }
+      const token = await this.fetchPageToken(page.id, userToken);
+      if (token) usable.push({ ...page, access_token: token });
+    }
+
+    this.logger.log(
+      `[Meta] /me/accounts returned ${body.data.length} page(s), ${usable.length} usable: ` +
+      body.data.map((p) => `${p.id}(tasks=${(p.tasks ?? []).join('|') || 'n/a'},token=${p.access_token ? 'yes' : 'no'},ig=${p.instagram_business_account?.id ?? 'none'})`).join(', '),
+    );
+    if (usable.length === 0) {
+      this.logger.warn(`[Meta] No usable pages. Permissions on this login: ${await this.describePermissions(userToken)}`);
+    }
+    return usable;
+  }
+
+  /** Page access token via the page id, using the user token (null if Meta refuses). */
+  private async fetchPageToken(pageId: string, userToken: string): Promise<string | null> {
+    try {
+      const r = await graphFetch(`${GRAPH_API_BASE}/${pageId}?${new URLSearchParams({ fields: 'access_token', access_token: userToken })}`);
+      const d = (await r.json()) as { access_token?: string };
+      return d.access_token ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** "granted: a,b | declined: c" for the log; best effort, never throws. */
+  private async describePermissions(userToken: string): Promise<string> {
+    try {
+      const r = await graphFetch(`${GRAPH_API_BASE}/me/permissions?${new URLSearchParams({ access_token: userToken })}`);
+      const d = (await r.json()) as { data?: Array<{ permission: string; status: string }> };
+      const list = d.data ?? [];
+      const by = (st: string) => list.filter((x) => x.status === st).map((x) => x.permission).join(',') || '-';
+      return `granted: ${by('granted')} | declined: ${by('declined')}`;
+    } catch {
+      return 'unavailable';
+    }
   }
 
   toOptions(pages: MetaPage[]): MetaPageOption[] {
