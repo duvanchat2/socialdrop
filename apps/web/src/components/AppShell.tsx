@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useTheme, isLightThemeEnabled } from './ThemeProvider';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { useReviewMode } from '@/lib/useReviewMode';
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
@@ -63,9 +64,17 @@ const NAV_GROUPS = [
 
 function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: () => void }) {
   const pathname = usePathname();
+  // Meta App Review account: "Competencia" reads accounts that are not the user's own, so hide it.
+  const reviewMode = useReviewMode();
+  const HIDDEN_IN_REVIEW = ['/competitors'];
   return (
     <>
-      {NAV_GROUPS.map((group, i) => (
+      {NAV_GROUPS.map((rawGroup, i) => {
+        const group = {
+          ...rawGroup,
+          items: rawGroup.items.filter((item) => !(reviewMode && HIDDEN_IN_REVIEW.includes(item.href))),
+        };
+        return (
         <div key={group.label ?? `group-${i}`} className={i > 0 ? 'pt-4' : undefined}>
           {group.label && !collapsed && (
             <p className="px-3 pb-1 text-[11px] font-medium text-ink-muted uppercase tracking-wider">
@@ -96,7 +105,8 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: (
             ))}
           </div>
         </div>
-      ))}
+        );
+      })}
     </>
   );
 }

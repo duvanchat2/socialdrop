@@ -1,10 +1,11 @@
-import { Controller, Post, Body, Res, HttpException, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Body, Res, HttpException, HttpStatus } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service.js';
 import { Public } from './auth.public.js';
+import { CurrentUser } from './current-user.decorator.js';
 import { LoginDto } from './login.dto.js';
 import { RegisterDto } from './register.dto.js';
 import { VerifyEmailDto } from './verify-email.dto.js';
@@ -66,6 +67,13 @@ export class AuthController {
   @ApiOperation({ summary: 'Reset password with a single-use token; invalidates prior sessions' })
   async resetPassword(@Body() body: ResetPasswordDto) {
     return this.authService.resetPassword(body.token, body.newPassword);
+  }
+
+  /** Whether the signed-in user is the Meta App Review account (hides Competencia, defaults UI to English). */
+  @Get('review-mode')
+  @ApiOperation({ summary: 'Is the current user a Meta App Review account?' })
+  async reviewMode(@CurrentUser() userId: string) {
+    return { reviewMode: await this.authService.isReviewUser(userId) };
   }
 
   /** Verify — requires valid token; just returns 200 if guard passes */

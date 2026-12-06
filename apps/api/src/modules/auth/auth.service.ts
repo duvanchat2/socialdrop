@@ -27,6 +27,18 @@ export class AuthService {
     @Inject(MAIL_PROVIDER) private readonly mailProvider: MailProvider,
   ) {}
 
+  /**
+   * True when the user's email is listed in REVIEW_MODE_EMAILS (comma-separated). Used for the
+   * Meta App Review account: the UI hides sections that must not appear in the review video.
+   */
+  async isReviewUser(userId: string): Promise<boolean> {
+    const list = (this.config.get<string>('REVIEW_MODE_EMAILS') ?? '')
+      .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    if (list.length === 0) return false;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    return !!user && list.includes(user.email.toLowerCase());
+  }
+
   async register(email: string, password: string, name?: string): Promise<{ ok: true }> {
     const normalizedEmail = email.toLowerCase().trim();
     const existing = await this.prisma.user.findUnique({ where: { email: normalizedEmail } });
