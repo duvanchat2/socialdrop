@@ -11,6 +11,7 @@ import {
   Calendar as CalIcon, ChevronLeft, ChevronRight, Plus, List, LayoutGrid, X, Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useT } from '@/lib/i18n';
 
 const PLATFORM_LABELS: Record<string, string> = {
   FACEBOOK: 'Facebook',
@@ -73,6 +74,7 @@ function startOfDay(d: Date) {
 }
 
 export default function CalendarPage() {
+  const { t, lang } = useT();
   const qc = useQueryClient();
   const today = new Date();
 
@@ -111,10 +113,10 @@ export default function CalendarPage() {
         body: JSON.stringify({ scheduledAt }),
       }),
     onSuccess: () => {
-      toast.success('Post reprogramado');
+      toast.success(t('Post reprogramado'));
       qc.invalidateQueries({ queryKey: ['posts-calendar'] });
     },
-    onError: (e: Error) => toast.error(`No se pudo reprogramar: ${e.message}`),
+    onError: (e: Error) => toast.error(`${t('No se pudo reprogramar:')} ${e.message}`),
   });
 
   const deleteMutation = useMutation({
@@ -322,18 +324,18 @@ export default function CalendarPage() {
                           >
                             <PlatformChip platform={plat as Platform} size="sm" />
                             <span className="font-mono-nums text-ink-muted shrink-0">
-                              {new Date(p.scheduledAt).toLocaleTimeString('es-CO', {
+                              {new Date(p.scheduledAt).toLocaleTimeString(lang === 'en' ? 'en-US' : 'es-CO', {
                                 timeZone: 'America/Bogota',
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })}
                             </span>
-                            <span className="truncate text-ink">{p.content.slice(0, 30) || '(sin contenido)'}</span>
+                            <span className="truncate text-ink">{p.content.slice(0, 30) || t('(sin contenido)')}</span>
                           </div>
                         );
                       })}
                       {dayPosts.length > 3 && (
-                        <div className="text-[10px] text-ink-muted">+{dayPosts.length - 3} más</div>
+                        <div className="text-[10px] text-ink-muted">+{dayPosts.length - 3} {t('más')}</div>
                       )}
                     </div>
                   </div>
@@ -351,7 +353,7 @@ export default function CalendarPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
           <div className="bg-surface rounded-card w-full max-w-md p-6 space-y-4">
             <div className="flex justify-between items-start">
-              <h3 className="font-display font-semibold text-lg text-ink">Detalle del Post</h3>
+              <h3 className="font-display font-semibold text-lg text-ink">{t('Detalle del Post')}</h3>
               <button onClick={() => setSelected(null)} className="text-ink-muted hover:text-ink">
                 <X size={20} />
               </button>
@@ -360,7 +362,7 @@ export default function CalendarPage() {
             <div className="flex items-center gap-2">
               <StatusBadge status={selected.status} />
               <span className="text-xs text-ink-muted font-mono-nums">
-                {new Date(selected.scheduledAt).toLocaleString('es-CO', {
+                {new Date(selected.scheduledAt).toLocaleString(lang === 'en' ? 'en-US' : 'es-CO', {
                   timeZone: 'America/Bogota',
                   day: '2-digit',
                   month: 'short',
@@ -376,7 +378,7 @@ export default function CalendarPage() {
                   onClick={() => { setEditPost(selected as EditablePost); setSelected(null); }}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:opacity-90 rounded-pill text-sm font-medium text-ink"
                 >
-                  <Pencil size={14} /> Editar
+                  <Pencil size={14} /> {t('Editar')}
                 </button>
               )}
               {selected.status === 'ERROR' && (
@@ -384,14 +386,14 @@ export default function CalendarPage() {
                   onClick={() => retryMutation.mutate(selected.id)}
                   className="px-3 py-1.5 bg-accent hover:opacity-90 rounded-pill text-sm font-medium text-ink"
                 >
-                  Reintentar
+                  {t('Reintentar')}
                 </button>
               )}
               <button
-                onClick={() => { if (confirm('¿Eliminar este post?')) deleteMutation.mutate(selected.id); }}
+                onClick={() => { if (confirm(t('¿Eliminar este post?'))) deleteMutation.mutate(selected.id); }}
                 className="px-3 py-1.5 border border-warning text-warning hover:bg-warning/10 rounded-pill text-sm font-medium"
               >
-                Eliminar
+                {t('Eliminar')}
               </button>
             </div>
           </div>
@@ -413,12 +415,13 @@ export default function CalendarPage() {
 }
 
 function ListView({ posts, onSelect }: { posts: Post[]; onSelect: (p: Post) => void }) {
+  const { t, lang } = useT();
   const upcoming = posts
     .slice()
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
 
   if (upcoming.length === 0) {
-    return <p className="text-sm text-ink-muted py-6 text-center">No hay posts.</p>;
+    return <p className="text-sm text-ink-muted py-6 text-center">{t('No hay posts.')}</p>;
   }
 
   return (
@@ -433,10 +436,10 @@ function ListView({ posts, onSelect }: { posts: Post[]; onSelect: (p: Post) => v
           >
             <PlatformChip platform={plat as Platform} size="sm" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm truncate text-ink">{p.content || '(sin contenido)'}</p>
+              <p className="text-sm truncate text-ink">{p.content || t('(sin contenido)')}</p>
               <p className="text-xs text-ink-muted font-mono-nums">
                 {PLATFORM_LABELS[plat] ?? plat} ·{' '}
-                {new Date(p.scheduledAt).toLocaleString('es-CO', {
+                {new Date(p.scheduledAt).toLocaleString(lang === 'en' ? 'en-US' : 'es-CO', {
                   timeZone: 'America/Bogota',
                   day: '2-digit',
                   month: 'short',

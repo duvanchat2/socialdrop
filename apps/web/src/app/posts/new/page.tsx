@@ -12,6 +12,7 @@ import {
   CalendarClock, Send, FileText, ListOrdered, CheckCircle2, AlertCircle, Info,
 } from 'lucide-react';
 import { PlatformChip, Platform } from '@/components/PlatformChip';
+import { useT } from '@/lib/i18n';
 
 interface Integration {
   id: string;
@@ -56,6 +57,7 @@ export default function NewPostPage() {
 }
 
 function NewPostPageInner() {
+  const { t } = useT();
   const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
@@ -130,7 +132,7 @@ function NewPostPageInner() {
 
   const processFile = useCallback(async (file: File) => {
     if (fileEntries.length >= MAX_FILES) {
-      toast.error(`Máximo ${MAX_FILES} archivos por post`);
+      toast.error(`${t('Máximo')} ${MAX_FILES} ${t('archivos por post')}`);
       return;
     }
     const id = Math.random().toString(36).slice(2, 10);
@@ -338,20 +340,20 @@ function NewPostPageInner() {
       });
     } catch (e) {
       // Non-fatal: the post is already created either way
-      toast.error(`No se pudo vincular el guion: ${(e as Error).message}`);
+      toast.error(`${t('No se pudo vincular el guion:')} ${(e as Error).message}`);
     }
   };
 
   const commonGuards = (): boolean => {
-    if (!selectedPlatforms.length) { toast.error('Selecciona al menos una cuenta'); return false; }
-    if (pendingCount > 0) { toast.error('Espera a que terminen todas las subidas'); return false; }
+    if (!selectedPlatforms.length) { toast.error(t('Selecciona al menos una cuenta')); return false; }
+    if (pendingCount > 0) { toast.error(t('Espera a que terminen todas las subidas')); return false; }
     if (fileEntries.length === 0) {
       const mediaRequired = selectedPlatforms.filter((p) => MEDIA_REQUIRED_PLATFORMS.includes(p));
       if (mediaRequired.length > 0) {
-        toast.error(`${mediaRequired.join(', ')} requiere al menos un archivo de media`);
+        toast.error(`${mediaRequired.join(', ')} ${t('requiere al menos un archivo de media')}`);
         return false;
       }
-      if (!textOnlyCaption.trim()) { toast.error('Escribe un caption'); return false; }
+      if (!textOnlyCaption.trim()) { toast.error(t('Escribe un caption')); return false; }
     }
     return true;
   };
@@ -362,7 +364,7 @@ function NewPostPageInner() {
       const payloads = buildPayloads({ scheduledAt: new Date().toISOString() });
       const created = await Promise.all(payloads.map((p) => createPost.mutateAsync(p)));
       await linkScriptToPost(created);
-      toast.success('Publicando ahora…');
+      toast.success(t('Publicando ahora…'));
       qc.invalidateQueries({ queryKey: ['posts'] });
       qc.invalidateQueries({ queryKey: ['posts-all'] });
       qc.invalidateQueries({ queryKey: ['posts-calendar'] });
@@ -382,9 +384,9 @@ function NewPostPageInner() {
       const results = await Promise.all(ids.map(id => assignToQueue.mutateAsync(id)));
       const firstSlot = (results[0] as any)?.slot;
       if (firstSlot) {
-        toast.success(`Añadido a la cola (día ${firstSlot.dayOfWeek} - ${String(firstSlot.hour).padStart(2, '0')}:${String(firstSlot.minute).padStart(2, '0')})`);
+        toast.success(`${t('Añadido a la cola')} (${t('día')} ${firstSlot.dayOfWeek} - ${String(firstSlot.hour).padStart(2, '0')}:${String(firstSlot.minute).padStart(2, '0')})`);
       } else {
-        toast.success('Posts añadidos a la cola');
+        toast.success(t('Posts añadidos a la cola'));
       }
       qc.invalidateQueries({ queryKey: ['posts-all'] });
       qc.invalidateQueries({ queryKey: ['posts-calendar'] });
@@ -393,11 +395,11 @@ function NewPostPageInner() {
   };
 
   const handleSaveDraft = async () => {
-    if (!selectedPlatforms.length) { toast.error('Selecciona al menos una cuenta'); return; }
+    if (!selectedPlatforms.length) { toast.error(t('Selecciona al menos una cuenta')); return; }
     try {
       const payloads = buildPayloads({ scheduledAt: new Date().toISOString(), status: 'DRAFT' });
       for (const payload of payloads) await createPost.mutateAsync(payload);
-      toast.success('Borrador guardado');
+      toast.success(t('Borrador guardado'));
       qc.invalidateQueries({ queryKey: ['posts-all'] });
       qc.invalidateQueries({ queryKey: ['posts-calendar'] });
       router.push('/calendar');
@@ -406,12 +408,12 @@ function NewPostPageInner() {
 
   const handleSchedule = async () => {
     if (!commonGuards()) return;
-    if (!scheduledAt) { toast.error('Elige fecha y hora'); return; }
+    if (!scheduledAt) { toast.error(t('Elige fecha y hora')); return; }
     try {
       const payloads = buildPayloads({ scheduledAt: new Date(scheduledAt).toISOString() });
       const created = await Promise.all(payloads.map((p) => createPost.mutateAsync(p)));
       await linkScriptToPost(created);
-      toast.success('Post programado');
+      toast.success(t('Post programado'));
       qc.invalidateQueries({ queryKey: ['posts-all'] });
       qc.invalidateQueries({ queryKey: ['posts-calendar'] });
       router.push('/calendar');
@@ -423,24 +425,24 @@ function NewPostPageInner() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <header>
-        <h1 className="text-2xl font-bold">Nuevo Post</h1>
-        <p className="text-sm text-gray-400">Redacta y programa tu contenido.</p>
+        <h1 className="text-2xl font-bold">{t('Nuevo Post')}</h1>
+        <p className="text-sm text-gray-400">{t('Redacta y programa tu contenido.')}</p>
       </header>
 
       {/* Card 1 — Media + per-file captions */}
       <section className="bg-gray-900 border border-gray-800 rounded-xl p-5">
         <div className="flex items-center gap-2 mb-1">
           <Edit3 size={16} className="text-indigo-400" />
-          <h2 className="font-semibold">Media y Captions</h2>
+          <h2 className="font-semibold">{t('Media y Captions')}</h2>
         </div>
         <p className="text-xs text-gray-500 mb-3">
           {hasSocial && hasYoutube
-            ? 'Cada archivo tiene su propio caption (= título YouTube), descripción y tags.'
+            ? t('Cada archivo tiene su propio caption (= título YouTube), descripción y tags.')
             : hasYoutube
-            ? 'Cada archivo tiene título (caption), descripción y tags para YouTube.'
+            ? t('Cada archivo tiene título (caption), descripción y tags para YouTube.')
             : hasSocial
-            ? 'Cada archivo tiene su propio caption.'
-            : 'Selecciona cuentas abajo para ver los campos de caption.'}
+            ? t('Cada archivo tiene su propio caption.')
+            : t('Selecciona cuentas abajo para ver los campos de caption.')}
         </p>
 
         {/* Drop zone */}
@@ -464,8 +466,8 @@ function NewPostPageInner() {
             />
             <div className="flex flex-col items-center gap-1 text-gray-400">
               <Upload size={22} />
-              <p className="text-sm">Arrastra o haz clic para subir</p>
-              <p className="text-xs text-gray-600">Imágenes y videos · Calidad original</p>
+              <p className="text-sm">{t('Arrastra o haz clic para subir')}</p>
+              <p className="text-xs text-gray-600">{t('Imágenes y videos · Calidad original')}</p>
             </div>
           </div>
         )}
@@ -490,16 +492,16 @@ function NewPostPageInner() {
         {fileEntries.length === 0 && (
           <div className="space-y-2">
             <label className="text-sm font-medium text-gray-300">
-              Caption (post de solo texto)
+              {t('Caption (post de solo texto)')}
             </label>
             <textarea
               className="w-full bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-indigo-500 min-h-[80px]"
-              placeholder="Escribe el caption… (Twitter/Facebook admiten posts sin media)"
+              placeholder={t('Escribe el caption… (Twitter/Facebook admiten posts sin media)')}
               value={textOnlyCaption}
               onChange={(e) => setTextOnlyCaption(e.target.value)}
             />
             <p className="text-xs text-gray-600">
-              Instagram, TikTok y YouTube requieren al menos un archivo de media.
+              {t('Instagram, TikTok y YouTube requieren al menos un archivo de media.')}
             </p>
           </div>
         )}
@@ -510,8 +512,8 @@ function NewPostPageInner() {
         <div className="flex items-start gap-3 bg-amber-950/40 border border-amber-700/50 rounded-xl px-4 py-3 text-sm text-amber-300">
           <Info size={16} className="shrink-0 mt-0.5 text-amber-400" />
           <p>
-            Subiste <strong>{videoCount} videos</strong> y seleccionaste plataformas que solo admiten un video por post (Instagram, TikTok, YouTube).
-            Se creará <strong>un post separado por cada video</strong> de forma automática.
+            {t('Subiste')} <strong>{videoCount} videos</strong> {t('y seleccionaste plataformas que solo admiten un video por post (Instagram, TikTok, YouTube).')}
+            {t('Se creará')} <strong>{t('un post separado por cada video')}</strong> {t('de forma automática.')}
           </p>
         </div>
       )}
@@ -520,14 +522,14 @@ function NewPostPageInner() {
       <section className="bg-gray-900 border border-gray-800 rounded-xl p-5">
         <div className="flex items-center gap-2 mb-1">
           <UsersIcon size={16} className="text-indigo-400" />
-          <h2 className="font-semibold">Seleccionar Cuentas</h2>
+          <h2 className="font-semibold">{t('Seleccionar Cuentas')}</h2>
         </div>
-        <p className="text-xs text-gray-500 mb-3">Elige en qué cuentas publicar.</p>
+        <p className="text-xs text-gray-500 mb-3">{t('Elige en qué cuentas publicar.')}</p>
 
         {groupedByPlatform.length === 0 && (
           <p className="text-sm text-gray-500 py-6 text-center">
-            No hay cuentas conectadas.{' '}
-            <a href="/integrations" className="text-indigo-400 hover:underline">Conecta una aquí.</a>
+            {t('No hay cuentas conectadas.')}{' '}
+            <a href="/integrations" className="text-indigo-400 hover:underline">{t('Conecta una aquí.')}</a>
           </p>
         )}
 
@@ -552,7 +554,7 @@ function NewPostPageInner() {
                     >
                       <PlatformChip platform={platform as Platform} size="lg" title={acc.accountName ?? acc.profileId ?? undefined} />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm text-gray-100 truncate">{acc.accountName ?? acc.profileId ?? 'Sin nombre'}</p>
+                        <p className="text-sm text-gray-100 truncate">{acc.accountName ?? acc.profileId ?? t('Sin nombre')}</p>
                         <p className="text-xs text-gray-500 capitalize">{platform.toLowerCase()}</p>
                       </div>
                     </button>
@@ -571,7 +573,7 @@ function NewPostPageInner() {
         <div>
           <label className="text-sm font-medium text-gray-300 flex items-center gap-2 mb-2">
             <CalendarClock size={15} className="text-indigo-400" />
-            Programar (opcional)
+            {t('Programar (opcional)')}
           </label>
           <input
             type="datetime-local"
@@ -584,12 +586,12 @@ function NewPostPageInner() {
         {(() => {
           const primaryIsQueue = !scheduledAt && queueSlots.length > 0;
           const primary = primaryIsQueue
-            ? { label: 'Añadir a la Cola', icon: <ListOrdered size={16} />, onClick: handleAddToQueue, className: 'bg-indigo-600 hover:bg-indigo-500' }
-            : { label: scheduledAt ? 'Programar' : 'Publicar ahora', icon: <Send size={16} />, onClick: scheduledAt ? handleSchedule : handlePublishNow, className: 'bg-orange-500 hover:bg-orange-400 text-white' };
+            ? { label: t('Añadir a la Cola'), icon: <ListOrdered size={16} />, onClick: handleAddToQueue, className: 'bg-indigo-600 hover:bg-indigo-500' }
+            : { label: scheduledAt ? t('Programar') : t('Publicar ahora'), icon: <Send size={16} />, onClick: scheduledAt ? handleSchedule : handlePublishNow, className: 'bg-orange-500 hover:bg-orange-400 text-white' };
           const secondary = [
-            !primaryIsQueue && queueSlots.length > 0 && { label: 'Añadir a la Cola', icon: <ListOrdered size={14} />, onClick: handleAddToQueue },
-            primaryIsQueue && { label: scheduledAt ? 'Programar' : 'Publicar ahora', icon: <Send size={14} />, onClick: scheduledAt ? handleSchedule : handlePublishNow },
-            { label: 'Guardar borrador', icon: <FileText size={14} />, onClick: handleSaveDraft },
+            !primaryIsQueue && queueSlots.length > 0 && { label: t('Añadir a la Cola'), icon: <ListOrdered size={14} />, onClick: handleAddToQueue },
+            primaryIsQueue && { label: scheduledAt ? t('Programar') : t('Publicar ahora'), icon: <Send size={14} />, onClick: scheduledAt ? handleSchedule : handlePublishNow },
+            { label: t('Guardar borrador'), icon: <FileText size={14} />, onClick: handleSaveDraft },
           ].filter(Boolean) as { label: string; icon: ReactNode; onClick: () => void }[];
 
           return (
@@ -608,7 +610,7 @@ function NewPostPageInner() {
                 onClick={() => setShowMoreActions((v) => !v)}
                 disabled={busy}
                 className="px-3 py-2.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 rounded-lg text-gray-200 border border-gray-700"
-                aria-label="Más acciones"
+                aria-label={t('Más acciones')}
               >
                 ⋯
               </button>
@@ -653,6 +655,7 @@ const IG_TYPES = [
 ];
 
 function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onUpdate }: FileCardProps) {
+  const { t } = useT();
   const isVideo = e.originalFile.type.startsWith('video/');
   const showFields = hasSocial || hasYoutube || hasInstagram;
 
@@ -692,9 +695,9 @@ function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onU
           </div>
 
           <div className="mt-1.5">
-            {e.status === 'compressing' && <InlineProgress label={`Comprimiendo… ${e.progress}%`} pct={e.progress} />}
-            {e.status === 'uploading'   && <InlineProgress label={`Subiendo… ${e.progress}%`}    pct={e.progress} />}
-            {e.status === 'done'        && <span className="text-xs text-green-400 flex items-center gap-1"><CheckCircle2 size={11} />Subido</span>}
+            {e.status === 'compressing' && <InlineProgress label={`${t('Comprimiendo…')} ${e.progress}%`} pct={e.progress} />}
+            {e.status === 'uploading'   && <InlineProgress label={`${t('Subiendo…')} ${e.progress}%`}    pct={e.progress} />}
+            {e.status === 'done'        && <span className="text-xs text-green-400 flex items-center gap-1"><CheckCircle2 size={11} />{t('Subido')}</span>}
             {e.status === 'error'       && <span className="text-xs text-red-400 flex items-center gap-1"><AlertCircle size={11} />{e.error}</span>}
           </div>
         </div>
@@ -703,7 +706,7 @@ function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onU
       {/* Per-file Instagram type selector */}
       {hasInstagram && (
         <div className="pt-2 border-t border-gray-800 space-y-2">
-          <p className="text-[10px] text-gray-500 uppercase tracking-wide">Tipo en Instagram</p>
+          <p className="text-[10px] text-gray-500 uppercase tracking-wide">{t('Tipo en Instagram')}</p>
           <div className="flex gap-1.5">
             {IG_TYPES.map(({ value, label, emoji }) => (
               <button
@@ -716,7 +719,7 @@ function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onU
                     : 'bg-gray-800 border-gray-700 text-gray-400 hover:border-gray-600'
                 }`}
               >
-                {emoji} {label}
+                {emoji} {t(label)}
               </button>
             ))}
           </div>
@@ -729,7 +732,7 @@ function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onU
                 onChange={(ev) => onUpdate({ alsoAsStory: ev.target.checked })}
                 className="rounded border-gray-600 bg-gray-800 text-pink-500 focus:ring-pink-500"
               />
-              <span className="text-xs text-gray-400">También publicar como Historia</span>
+              <span className="text-xs text-gray-400">{t('También publicar como Historia')}</span>
             </label>
           )}
         </div>
@@ -741,11 +744,11 @@ function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onU
           {/* Caption / Title */}
           <div>
             <label className="text-[10px] text-gray-500 uppercase tracking-wide mb-0.5 block">
-              {hasYoutube ? `Caption / Título YouTube${e.caption.length > 100 ? ` (${e.caption.length}/100 ⚠️ se recortará)` : ''}` : 'Caption'}
+              {hasYoutube ? `${t('Caption / Título YouTube')}${e.caption.length > 100 ? ` (${e.caption.length}/100 ⚠️ ${t('se recortará')})` : ''}` : t('Caption')}
             </label>
             <textarea
               rows={2}
-              placeholder={hasYoutube ? 'Escribe el caption o título del video…' : 'Escribe el caption…'}
+              placeholder={hasYoutube ? t('Escribe el caption o título del video…') : t('Escribe el caption…')}
               value={e.caption}
               onChange={(ev) => onUpdate({ caption: ev.target.value })}
               className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 placeholder-gray-600 focus:outline-none focus:border-indigo-500 resize-none"
@@ -757,12 +760,12 @@ function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onU
             <>
               <div>
                 <label className="text-[10px] text-gray-500 uppercase tracking-wide mb-0.5 block">
-                  Descripción{hasSocial ? ' (YouTube + redes sociales)' : ' YouTube'} <span className="normal-case text-gray-600">(opcional)</span>
+                  {t('Descripción')}{hasSocial ? ` (YouTube + ${t('redes sociales')})` : ' YouTube'} <span className="normal-case text-gray-600">({t('opcional')})</span>
                 </label>
                 <textarea
                   rows={2}
                   maxLength={5000}
-                  placeholder="Descripción del video…"
+                  placeholder={t('Descripción del video…')}
                   value={e.ytDescription}
                   onChange={(ev) => onUpdate({ ytDescription: ev.target.value })}
                   className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 placeholder-gray-600 focus:outline-none focus:border-red-500/60 resize-none"
@@ -770,7 +773,7 @@ function FileCard({ entry: e, hasSocial, hasYoutube, hasInstagram, onRemove, onU
               </div>
               <div>
                 <label className="text-[10px] text-gray-500 uppercase tracking-wide mb-0.5 block">
-                  Tags YouTube <span className="normal-case text-gray-600">(separados por coma)</span>
+                  Tags YouTube <span className="normal-case text-gray-600">({t('separados por coma')})</span>
                 </label>
                 <input
                   type="text"

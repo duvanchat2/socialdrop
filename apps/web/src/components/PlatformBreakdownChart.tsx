@@ -1,6 +1,7 @@
 'use client';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LabelList } from 'recharts';
 import { useReducedMotion } from 'motion/react';
+import { useT } from '@/lib/i18n';
 
 export interface PlatformStat {
   platform: string;
@@ -11,6 +12,7 @@ export interface PlatformStat {
 }
 
 export function PlatformBreakdownChart({ data }: { data: PlatformStat[] }) {
+  const { t } = useT();
   const reducedMotion = useReducedMotion();
   const gridStroke = 'rgba(255,255,255,0.04)';
   const tickStyle = { fontSize: 11, fill: 'var(--color-ink-muted)' };
@@ -20,7 +22,7 @@ export function PlatformBreakdownChart({ data }: { data: PlatformStat[] }) {
   if (data.length === 0) {
     return (
       <div className="bg-surface rounded-card p-8 text-center text-ink-muted text-sm">
-        No hay datos por plataforma todavía
+        {t('No hay datos por plataforma todavía')}
       </div>
     );
   }
@@ -28,7 +30,7 @@ export function PlatformBreakdownChart({ data }: { data: PlatformStat[] }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div className="bg-surface rounded-card p-4">
-        <h3 className="text-sm font-display font-semibold text-ink mb-3">Posts por plataforma</h3>
+        <h3 className="text-sm font-display font-semibold text-ink mb-3">{t('Posts por plataforma')}</h3>
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={data}>
             <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
@@ -36,14 +38,14 @@ export function PlatformBreakdownChart({ data }: { data: PlatformStat[] }) {
             <YAxis tick={tickStyle} width={30} allowDecimals={false} />
             <Tooltip contentStyle={tooltipStyle} />
             <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-ink-muted)' }} />
-            <Bar dataKey="published" fill="var(--color-chart-1)" radius={[4, 4, 0, 0]} name="Publicados" {...animProps} animationBegin={0} />
-            <Bar dataKey="pending" fill="var(--color-chart-2)" radius={[4, 4, 0, 0]} name="Pendientes" {...animProps} animationBegin={40} />
-            <Bar dataKey="failed" fill="var(--color-chart-3)" radius={[4, 4, 0, 0]} name="Fallidos" {...animProps} animationBegin={80} />
+            <Bar dataKey="published" fill="var(--color-chart-1)" radius={[4, 4, 0, 0]} name={t('Publicados')} {...animProps} animationBegin={0} />
+            <Bar dataKey="pending" fill="var(--color-chart-2)" radius={[4, 4, 0, 0]} name={t('Pendientes')} {...animProps} animationBegin={40} />
+            <Bar dataKey="failed" fill="var(--color-chart-3)" radius={[4, 4, 0, 0]} name={t('Fallidos')} {...animProps} animationBegin={80} />
           </BarChart>
         </ResponsiveContainer>
       </div>
       <div className="bg-surface rounded-card p-4">
-        <h3 className="text-sm font-display font-semibold text-ink mb-3">Engagement promedio por plataforma</h3>
+        <h3 className="text-sm font-display font-semibold text-ink mb-3">{t('Engagement promedio por plataforma')}</h3>
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={data}>
             <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />

@@ -1,4 +1,5 @@
 import { Check, Circle, AlertTriangle, Minus, Play, LucideIcon } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 
 export type PostStatus = 'DRAFT' | 'PENDING' | 'SCHEDULED' | 'PUBLISHING' | 'PUBLISHED' | 'ERROR';
 
@@ -17,11 +18,12 @@ const LABELS: Record<PostStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: PostStatus }) {
+  const { t } = useT();
   const { icon: Icon, className, pulse } = STYLES[status];
   return (
     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-xs font-medium ${className} ${pulse ? 'animate-pulse' : ''}`}>
       <Icon size={11} strokeWidth={2.5} />
-      {LABELS[status]}
+      {t(LABELS[status])}
     </span>
   );
 }

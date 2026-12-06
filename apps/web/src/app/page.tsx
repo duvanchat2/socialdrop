@@ -13,9 +13,10 @@ import { OnboardingChecklist } from '@/components/OnboardingChecklist';
 import Link from 'next/link';
 import { Loader2, X, RefreshCw, AlertCircle, AlertTriangle, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
+import { useT } from '@/lib/i18n';
 
-function fmtBogota(iso: string) {
-  return new Date(iso).toLocaleString('es-CO', {
+function fmtBogota(iso: string, lang: 'es' | 'en' = 'es') {
+  return new Date(iso).toLocaleString(lang === 'en' ? 'en-US' : 'es-CO', {
     timeZone: 'America/Bogota',
     day: '2-digit', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
@@ -59,6 +60,7 @@ interface IntegrationSummary {
 }
 
 export default function DashboardPage() {
+  const { t, lang } = useT();
   const userId = 'demo-user';
   const qc = useQueryClient();
   const [showFailedDrawer, setShowFailedDrawer] = useState(false);
@@ -104,7 +106,7 @@ export default function DashboardPage() {
   const retryMutation = useMutation({
     mutationFn: (postId: string) => apiFetch(`/api/posts/${postId}/retry`, { method: 'POST' }),
     onSuccess: () => {
-      toast.success('Post enviado a reintento ✓');
+      toast.success(t('Post enviado a reintento ✓'));
       qc.invalidateQueries({ queryKey: ['posts-failed'] });
       qc.invalidateQueries({ queryKey: ['posts'] });
       qc.invalidateQueries({ queryKey: ['stats'] });
@@ -117,19 +119,19 @@ export default function DashboardPage() {
     : null;
 
   const STAT_CARDS: { label: string; value: number | string; warn?: boolean; clickable: boolean; delta?: number | null }[] = [
-    { label: 'Publicados hoy', value: stats.data?.today ?? 0, clickable: false },
-    { label: 'Programados', value: stats.data?.pending ?? 0, clickable: false },
-    { label: 'Fallidos', value: stats.data?.failed ?? 0, warn: (stats.data?.failed ?? 0) > 0, clickable: true },
-    { label: 'Total', value: stats.data?.total ?? 0, clickable: false },
-    { label: 'Seguidores', value: kpis.data?.followers ?? 0, clickable: false, delta: kpis.data?.followersDeltaWoW },
-    { label: 'Engagement', value: `${(kpis.data?.avgEngagementRate ?? 0).toFixed(2)}%`, clickable: false },
-    { label: 'Alcance', value: kpis.data?.totalReach ?? 0, clickable: false },
-    { label: 'Tasa de éxito', value: `${(kpis.data?.publishSuccessRate ?? 0).toFixed(1)}%`, clickable: false, delta: postsDeltaWoW },
+    { label: t('Publicados hoy'), value: stats.data?.today ?? 0, clickable: false },
+    { label: t('Programados'), value: stats.data?.pending ?? 0, clickable: false },
+    { label: t('Fallidos'), value: stats.data?.failed ?? 0, warn: (stats.data?.failed ?? 0) > 0, clickable: true },
+    { label: t('Total'), value: stats.data?.total ?? 0, clickable: false },
+    { label: t('Seguidores'), value: kpis.data?.followers ?? 0, clickable: false, delta: kpis.data?.followersDeltaWoW },
+    { label: t('Engagement'), value: `${(kpis.data?.avgEngagementRate ?? 0).toFixed(2)}%`, clickable: false },
+    { label: t('Alcance'), value: kpis.data?.totalReach ?? 0, clickable: false },
+    { label: t('Tasa de éxito'), value: `${(kpis.data?.publishSuccessRate ?? 0).toFixed(1)}%`, clickable: false, delta: postsDeltaWoW },
   ];
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-display font-bold text-ink">Dashboard</h1>
+      <h1 className="text-2xl font-display font-bold text-ink">{t('Dashboard')}</h1>
 
       <OnboardingChecklist userId={userId} hasPosts={(posts.data ?? []).length > 0} />
 
@@ -138,14 +140,14 @@ export default function DashboardPage() {
           <AlertTriangle size={18} className="text-warning shrink-0" />
           <p className="text-sm text-warning flex-1">
             {needsReauthIntegrations.length === 1
-              ? `${needsReauthIntegrations[0].accountName ?? needsReauthIntegrations[0].platform} necesita reconexión — sus posts fallarán hasta que reconectes la cuenta.`
-              : `${needsReauthIntegrations.length} cuentas necesitan reconexión — sus posts fallarán hasta que las reconectes.`}
+              ? `${needsReauthIntegrations[0].accountName ?? needsReauthIntegrations[0].platform} ${t('necesita reconexión — sus posts fallarán hasta que reconectes la cuenta.')}`
+              : `${needsReauthIntegrations.length} ${t('cuentas necesitan reconexión — sus posts fallarán hasta que las reconectes.')}`}
           </p>
           <Link
             href="/integrations"
             className="shrink-0 px-3 py-1.5 bg-warning/15 hover:bg-warning/25 rounded-pill text-xs font-medium text-warning"
           >
-            Reconectar
+            {t('Reconectar')}
           </Link>
         </div>
       )}
@@ -178,11 +180,11 @@ export default function DashboardPage() {
                 transition={{ delay: 0.15, duration: 0.2 }}
                 className={`text-xs mt-1 font-mono-nums ${delta >= 0 ? 'text-positive' : 'text-warning'}`}
               >
-                {delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% vs semana anterior
+                {delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% {t('vs semana anterior')}
               </motion.p>
             )}
             {clickable && typeof value === 'number' && value > 0 && (
-              <p className="text-xs text-warning mt-1">Click para ver detalles →</p>
+              <p className="text-xs text-warning mt-1">{t('Click para ver detalles →')}</p>
             )}
           </FadeUp>
         ))}
@@ -195,21 +197,21 @@ export default function DashboardPage() {
       {/* Recent posts table */}
       <div className="bg-surface rounded-card overflow-hidden">
         <div className="px-4 py-3 border-b border-white/[0.04]">
-          <h2 className="font-display font-semibold text-ink">Posts Recientes</h2>
+          <h2 className="font-display font-semibold text-ink">{t('Posts Recientes')}</h2>
         </div>
         {posts.isLoading ? (
           <div className="flex justify-center p-8"><Loader2 className="animate-spin text-ink-muted" size={24} /></div>
         ) : (posts.data ?? []).length === 0 ? (
-          <div className="text-center p-8 text-ink-muted text-sm">No hay posts todavía</div>
+          <div className="text-center p-8 text-ink-muted text-sm">{t('No hay posts todavía')}</div>
         ) : (
           <div className="overflow-x-auto -mx-4 px-4">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left border-b border-white/[0.04]">
-                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted">Caption</th>
-                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted hidden md:table-cell">Plataformas</th>
-                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted hidden lg:table-cell text-right">Fecha (Bogotá)</th>
-                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted">Estado</th>
+                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted">{t('Caption')}</th>
+                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted hidden md:table-cell">{t('Plataformas')}</th>
+                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted hidden lg:table-cell text-right">{t('Fecha (Bogotá)')}</th>
+                <th className="px-4 py-3 font-medium text-[11px] uppercase tracking-wide text-ink-muted">{t('Estado')}</th>
                 <th className="px-4 py-3 font-medium"></th>
               </tr>
             </thead>
@@ -225,7 +227,7 @@ export default function DashboardPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 hidden lg:table-cell text-ink-muted font-mono-nums text-xs text-right tabular-nums">
-                    {fmtBogota(post.scheduledAt)}
+                    {fmtBogota(post.scheduledAt, lang)}
                   </td>
                   <td className="px-4 py-3"><StatusBadge status={post.status} /></td>
                   <td className="px-4 py-3">
@@ -234,7 +236,7 @@ export default function DashboardPage() {
                         data-testid={`edit-post-btn-${post.id}`}
                         onClick={() => setEditPost(post as EditablePost)}
                         className="p-1.5 text-ink-muted hover:text-ink hover:bg-surface-2 rounded-lg transition-colors"
-                        title="Editar"
+                        title={t('Editar')}
                       >
                         <Pencil size={14} />
                       </button>
@@ -275,7 +277,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.04] flex-shrink-0">
               <div className="flex items-center gap-2">
                 <AlertCircle size={18} className="text-warning" />
-                <h2 className="font-display font-semibold text-lg text-ink">Posts Fallidos</h2>
+                <h2 className="font-display font-semibold text-lg text-ink">{t('Posts Fallidos')}</h2>
                 {failedPosts.data && (
                   <span className="text-xs bg-warning/15 text-warning px-2 py-0.5 rounded-pill font-mono-nums">
                     {failedPosts.data.length}
@@ -298,28 +300,28 @@ export default function DashboardPage() {
                 </div>
               ) : (failedPosts.data ?? []).length === 0 ? (
                 <div className="text-center p-12 text-ink-muted">
-                  <p>No hay posts fallidos 🎉</p>
+                  <p>{t('No hay posts fallidos 🎉')}</p>
                 </div>
               ) : (
                 (failedPosts.data ?? []).map(post => (
                   <div key={post.id} className="bg-surface-2 rounded-card p-4 space-y-3">
                     {/* Caption */}
                     <div>
-                      <p className="text-[11px] text-ink-muted mb-1 uppercase tracking-wide font-medium">Caption</p>
+                      <p className="text-[11px] text-ink-muted mb-1 uppercase tracking-wide font-medium">{t('Caption')}</p>
                       <p className="text-sm text-ink line-clamp-2">{post.content}</p>
                     </div>
 
                     {/* Post-level error */}
                     {post.errorMessage && (
                       <div className="bg-warning/10 rounded-lg p-3">
-                        <p className="text-xs text-warning font-medium mb-0.5">Error general</p>
+                        <p className="text-xs text-warning font-medium mb-0.5">{t('Error general')}</p>
                         <p className="text-xs text-warning font-mono-nums">{post.errorMessage}</p>
                       </div>
                     )}
 
                     {/* Per-platform errors */}
                     <div className="space-y-2">
-                      <p className="text-[11px] text-ink-muted uppercase tracking-wide font-medium">Plataformas</p>
+                      <p className="text-[11px] text-ink-muted uppercase tracking-wide font-medium">{t('Plataformas')}</p>
                       {post.integrations.map((pi, i) => (
                         <div key={i} className="flex items-start gap-3">
                           <PlatformChip platform={pi.integration.platform} size="sm" />
@@ -341,7 +343,7 @@ export default function DashboardPage() {
                     {/* Date & Retry */}
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-xs text-ink-muted font-mono-nums">
-                        {fmtBogota(post.scheduledAt)}
+                        {fmtBogota(post.scheduledAt, lang)}
                       </span>
                       <button
                         onClick={() => retryMutation.mutate(post.id)}
@@ -349,7 +351,7 @@ export default function DashboardPage() {
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:opacity-90 disabled:opacity-50 rounded-pill text-xs font-medium text-ink transition-colors"
                       >
                         <RefreshCw size={12} className={retryMutation.isPending ? 'animate-spin' : ''} />
-                        Reintentar
+                        {t('Reintentar')}
                       </button>
                     </div>
                   </div>

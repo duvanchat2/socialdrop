@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api';
 import { StatusBadge, PostStatus } from './StatusBadge';
 import { PlatformChip, Platform } from './PlatformChip';
+import { useT } from '@/lib/i18n';
 
 const PLATFORMS: { id: Platform; label: string }[] = [
   { id: 'FACEBOOK',  label: 'Facebook' },
@@ -39,6 +40,7 @@ interface Props {
 }
 
 export function EditPostModal({ post, onClose }: Props) {
+  const { t } = useT();
   const qc = useQueryClient();
   const [content,       setContent]       = useState('');
   const [scheduledAt,   setScheduledAt]   = useState('');
@@ -63,7 +65,7 @@ export function EditPostModal({ post, onClose }: Props) {
         body: JSON.stringify(data),
       }),
     onSuccess: () => {
-      toast.success('Post actualizado correctamente');
+      toast.success(t('Post actualizado correctamente'));
       qc.invalidateQueries({ queryKey: ['posts'] });
       qc.invalidateQueries({ queryKey: ['posts-all'] });
       qc.invalidateQueries({ queryKey: ['posts-calendar'] });
@@ -81,9 +83,9 @@ export function EditPostModal({ post, onClose }: Props) {
   const youtubeSelected = platforms.includes('YOUTUBE');
 
   function handleSave() {
-    if (!content.trim())   { toast.error('El caption no puede estar vacío'); return; }
-    if (!platforms.length) { toast.error('Selecciona al menos una plataforma'); return; }
-    if (!scheduledAt)      { toast.error('Selecciona una fecha y hora'); return; }
+    if (!content.trim())   { toast.error(t('El caption no puede estar vacío')); return; }
+    if (!platforms.length) { toast.error(t('Selecciona al menos una plataforma')); return; }
+    if (!scheduledAt)      { toast.error(t('Selecciona una fecha y hora')); return; }
     updateMutation.mutate({
       content,
       scheduledAt: new Date(scheduledAt).toISOString(),
@@ -119,7 +121,7 @@ export function EditPostModal({ post, onClose }: Props) {
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           >
         <div className="flex justify-between items-center">
-          <h3 className="font-display font-semibold text-lg text-ink">Editar Post</h3>
+          <h3 className="font-display font-semibold text-lg text-ink">{t('Editar Post')}</h3>
           <button onClick={onClose} className="text-ink-muted hover:text-ink"><X size={20} /></button>
         </div>
 
@@ -127,7 +129,7 @@ export function EditPostModal({ post, onClose }: Props) {
           <StatusBadge status={post.status} />
           {!canEdit && (
             <span className="text-xs text-ink-muted">
-              {post.status === 'PUBLISHED' ? 'Los posts publicados no se pueden editar' : 'No editable en este estado'}
+              {post.status === 'PUBLISHED' ? t('Los posts publicados no se pueden editar') : t('No editable en este estado')}
             </span>
           )}
         </div>
@@ -135,7 +137,7 @@ export function EditPostModal({ post, onClose }: Props) {
         {/* Caption — also used as YouTube title */}
         <div>
           <label className="block text-sm font-medium text-ink mb-1">
-            {youtubeSelected ? 'Caption / Título YouTube' : 'Caption'}
+            {youtubeSelected ? t('Caption / Título YouTube') : t('Caption')}
           </label>
           <textarea
             rows={4}
@@ -145,7 +147,7 @@ export function EditPostModal({ post, onClose }: Props) {
             className="w-full bg-surface-2 rounded-lg px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent resize-none disabled:opacity-50"
           />
           {youtubeSelected && content.length > 100 && (
-            <p className="text-xs text-warning mt-0.5">El título de YouTube se recortará a 100 caracteres</p>
+            <p className="text-xs text-warning mt-0.5">{t('El título de YouTube se recortará a 100 caracteres')}</p>
           )}
         </div>
 
@@ -157,18 +159,18 @@ export function EditPostModal({ post, onClose }: Props) {
               YouTube (extras opcionales)
             </p>
             <div>
-              <label className="text-xs text-ink-muted mb-1 block">Descripción</label>
+              <label className="text-xs text-ink-muted mb-1 block">{t('Descripción')}</label>
               <textarea
                 rows={2}
                 maxLength={5000}
-                placeholder="Descripción del video..."
+                placeholder={t('Descripción del video...')}
                 value={ytDescription}
                 onChange={e => setYtDescription(e.target.value)}
                 className="w-full bg-base rounded-lg px-3 py-2 text-sm text-ink placeholder-ink-muted focus:outline-none focus:ring-2 focus:ring-warning resize-none"
               />
             </div>
             <div>
-              <label className="text-xs text-ink-muted mb-1 block">Tags (separados por coma)</label>
+              <label className="text-xs text-ink-muted mb-1 block">{t('Tags (separados por coma)')}</label>
               <input
                 type="text"
                 placeholder="shorts, tutorial, vlog"
@@ -182,7 +184,7 @@ export function EditPostModal({ post, onClose }: Props) {
 
         {/* Date */}
         <div>
-          <label className="block text-sm font-medium text-ink mb-1">Fecha y hora</label>
+          <label className="block text-sm font-medium text-ink mb-1">{t('Fecha y hora')}</label>
           <input
             type="datetime-local"
             value={scheduledAt}
@@ -194,7 +196,7 @@ export function EditPostModal({ post, onClose }: Props) {
 
         {/* Platforms */}
         <div>
-          <label className="block text-sm font-medium text-ink mb-2">Plataformas</label>
+          <label className="block text-sm font-medium text-ink mb-2">{t('Plataformas')}</label>
           <div className="flex flex-wrap gap-2">
             {PLATFORMS.map(p => (
               <button
@@ -229,7 +231,7 @@ export function EditPostModal({ post, onClose }: Props) {
               disabled={updateMutation.isPending}
               className="px-4 py-2 bg-accent hover:opacity-90 disabled:opacity-50 rounded-pill text-sm font-medium text-ink"
             >
-              {updateMutation.isPending ? 'Guardando...' : 'Guardar cambios'}
+              {updateMutation.isPending ? t('Guardando...') : t('Guardar cambios')}
             </button>
           )}
             </div>

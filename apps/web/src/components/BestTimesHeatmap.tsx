@@ -1,9 +1,11 @@
 'use client';
+import { useT } from '@/lib/i18n';
 
 export interface BestTimesCell { dayOfWeek: number; hour: number; avgEngagement: number; count: number; }
 export interface BestTimes { heatmap: BestTimesCell[]; topSlots: BestTimesCell[]; minPostsPerCell: number; }
 
-const DAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DAY_LABELS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DAY_LABELS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // Single-tone sequential scale (brand violet, light→dark) — never multicolor.
 function intensityStyle(avg: number, max: number): React.CSSProperties {
@@ -14,15 +16,17 @@ function intensityStyle(avg: number, max: number): React.CSSProperties {
 }
 
 export function BestTimesHeatmap({ data }: { data: BestTimes | undefined }) {
+  const { t, lang } = useT();
+  const DAY_LABELS = lang === 'en' ? DAY_LABELS_EN : DAY_LABELS_ES;
   if (!data) return null;
   const { heatmap, topSlots, minPostsPerCell } = data;
   const maxEngagement = Math.max(0, ...heatmap.filter((c) => c.count >= minPostsPerCell).map((c) => c.avgEngagement));
 
   return (
     <div className="bg-surface rounded-card p-4">
-      <h3 className="text-sm font-display font-semibold text-ink mb-1">Mejores horas para publicar</h3>
+      <h3 className="text-sm font-display font-semibold text-ink mb-1">{t('Mejores horas para publicar')}</h3>
       <p className="text-xs text-ink-muted mb-3">
-        Basado en engagement histórico (mínimo {minPostsPerCell} posts por franja)
+        {t('Basado en engagement histórico')} ({lang === 'en' ? 'minimum' : 'mínimo'} {minPostsPerCell} posts {lang === 'en' ? 'per slot' : 'por franja'})
       </p>
 
       {topSlots.length > 0 ? (
@@ -34,7 +38,7 @@ export function BestTimesHeatmap({ data }: { data: BestTimes | undefined }) {
           ))}
         </div>
       ) : (
-        <p className="text-xs text-ink-muted mb-4">Aún no hay suficientes datos para recomendar franjas.</p>
+        <p className="text-xs text-ink-muted mb-4">{t('Aún no hay suficientes datos para recomendar franjas.')}</p>
       )}
 
       <div className="overflow-x-auto">

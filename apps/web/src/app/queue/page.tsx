@@ -5,6 +5,7 @@ import { apiFetch } from '@/lib/api';
 import { toast } from 'sonner';
 import { ListOrdered } from 'lucide-react';
 import { PlatformChip, Platform } from '@/components/PlatformChip';
+import { useT } from '@/lib/i18n';
 
 const PLATFORMS: { id: Platform; label: string }[] = [
   { id: 'INSTAGRAM', label: 'Instagram' },
@@ -15,7 +16,8 @@ const PLATFORMS: { id: Platform; label: string }[] = [
   { id: 'YOUTUBE', label: 'YouTube' },
 ];
 
-const DAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DAY_LABELS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DAY_LABELS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 interface QueueSlot {
@@ -28,6 +30,8 @@ interface QueueSlot {
 }
 
 export default function QueuePage() {
+  const { t, lang } = useT();
+  const DAY_LABELS = lang === 'en' ? DAY_LABELS_EN : DAY_LABELS_ES;
   const qc = useQueryClient();
   const [activePlatform, setActivePlatform] = useState(PLATFORMS[0].id);
 
@@ -87,11 +91,11 @@ export default function QueuePage() {
       <header>
         <div className="flex items-center gap-2">
           <ListOrdered size={20} className="text-accent" />
-          <h1 className="text-2xl font-display font-bold text-ink">Cola de publicación</h1>
+          <h1 className="text-2xl font-display font-bold text-ink">{t('Cola de publicación')}</h1>
         </div>
         <p className="text-sm text-ink-muted">
-          Define horarios recurrentes por plataforma. Los posts añadidos desde <em>Nuevo Post</em>
-          se programan automáticamente en el próximo hueco libre.
+          {t('Define horarios recurrentes por plataforma. Los posts añadidos desde')} <em>{t('Nuevo Post')}</em>{' '}
+          {t('se programan automáticamente en el próximo hueco libre.')}
         </p>
       </header>
 
@@ -112,19 +116,19 @@ export default function QueuePage() {
           </button>
         ))}
         <span className="ml-auto text-xs text-ink-muted font-mono-nums">
-          {totalActive} horario(s) activos en <strong>{activeMeta.label}</strong>
+          {totalActive} {t('horario(s) activos en')} <strong>{activeMeta.label}</strong>
         </span>
       </div>
 
       {/* Grid */}
       <div className="bg-surface rounded-card p-3 overflow-auto">
         <p className="text-xs text-ink-muted mb-2">
-          Haz clic en una celda para <span className="text-accent">añadir</span> o{' '}
-          <span className="text-warning">quitar</span> un horario.
+          {t('Haz clic en una celda para')} <span className="text-accent">{t('añadir')}</span> {t('o')}{' '}
+          <span className="text-warning">{t('quitar')}</span> {t('un horario.')}
         </p>
 
         {isLoading ? (
-          <div className="py-10 text-center text-ink-muted text-sm">Cargando…</div>
+          <div className="py-10 text-center text-ink-muted text-sm">{t('Cargando…')}</div>
         ) : (
           <div className="inline-block min-w-full">
             {/* Header row — hours 0..23 */}
@@ -179,7 +183,7 @@ export default function QueuePage() {
       {slots.length > 0 && (
         <div className="bg-surface rounded-card p-4">
           <h3 className="text-sm font-display font-semibold text-ink mb-2">
-            Horarios de {activeMeta.label}
+            {t('Horarios de')} {activeMeta.label}
           </h3>
           <div className="flex flex-wrap gap-2">
             {slots

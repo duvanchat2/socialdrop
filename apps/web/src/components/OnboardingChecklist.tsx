@@ -3,8 +3,10 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { Check } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 
 export function OnboardingChecklist({ userId, hasPosts }: { userId: string; hasPosts: boolean }) {
+  const { t } = useT();
   const integrations = useQuery({
     queryKey: ['onboarding-integrations'],
     queryFn: () => apiFetch<unknown[]>(`/api/integrations?userId=${userId}`),
@@ -17,16 +19,16 @@ export function OnboardingChecklist({ userId, hasPosts }: { userId: string; hasP
   if (integrations.isLoading || queue.isLoading) return null;
 
   const steps = [
-    { label: 'Conecta una cuenta', done: (integrations.data?.length ?? 0) > 0, href: '/integrations' },
-    { label: 'Define tu cola de publicación', done: (queue.data?.length ?? 0) > 0, href: '/queue' },
-    { label: 'Crea tu primer post', done: hasPosts, href: '/posts/new' },
+    { label: t('Conecta una cuenta'), done: (integrations.data?.length ?? 0) > 0, href: '/integrations' },
+    { label: t('Define tu cola de publicación'), done: (queue.data?.length ?? 0) > 0, href: '/queue' },
+    { label: t('Crea tu primer post'), done: hasPosts, href: '/posts/new' },
   ];
 
   if (steps.every((s) => s.done)) return null;
 
   return (
     <div className="bg-indigo-950/40 border border-indigo-800/50 rounded-xl p-4">
-      <h3 className="text-sm font-semibold text-indigo-200 mb-3">Empieza en 3 pasos</h3>
+      <h3 className="text-sm font-semibold text-indigo-200 mb-3">{t('Empieza en 3 pasos')}</h3>
       <div className="space-y-2">
         {steps.map((step) => (
           <Link
