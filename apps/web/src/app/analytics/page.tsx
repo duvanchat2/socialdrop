@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useReviewMode } from '@/lib/useReviewMode';
 import { apiFetch } from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { RefreshCw } from 'lucide-react';
@@ -19,7 +20,7 @@ interface MetricPost      { id: string; platform: string; platformPostId: string
 interface MetricsOverview { totalFollowers: number; newFollowers: number; growthPct: number; totalPosts: number; totalLikes: number; totalComments: number; totalReach: number; totalImpressions: number; avgEngagementRate: number; period: string; }
 interface GrowthGoal      { id: string; userId: string; platform: string; metric: string; target: number; deadline: string; createdAt: string; }
 
-type Tab = 'overview' | 'engagement' | 'community' | 'reach' | 'content' | 'goals' | 'top' | 'insights';
+type Tab = 'meta' | 'overview' | 'engagement' | 'community' | 'reach' | 'content' | 'goals' | 'top' | 'insights';
 type Range = '7d' | '14d' | '30d' | '90d';
 
 const PLATFORM_COLORS: Record<string, string> = {
@@ -114,10 +115,93 @@ const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const HOURS = ['00', '03', '06', '09', '12', '15', '18', '21'];
 const HEATMAP = DAYS.map(d => ({ day: d, hours: HOURS.map(() => Math.round(Math.random() * 100)) }));
 
+// ── Real data from the official Meta APIs (Instagram Graph API / Facebook Pages API) ──────────
+interface PlatformSnapshot {
+  platform: string; followersCount: number; reachTotal?: number | null; impressionsTotal?: number | null;
+  engagementRate?: number | null; recordedAt: string;
+}
+
+const fmt = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('en-US'));
+
+function MetaDataPanel({ range, platform }: { range: Range; platform: string }) {
+  const platformParam = platform !== 'ALL' ? `&platform=${platform}` : '';
+  const { data: snaps = [], isLoading } = useQuery({
+    queryKey: ['meta-snapshots', platform, range],
+    queryFn: () => apiFetch<PlatformSnapshot[]>(`/api/metrics/followers?period=${range}${platformParam}`),
+  });
+  const { data: posts = [] } = useQuery({
+    queryKey: ['meta-posts', platform, range],
+    queryFn: () => apiFetch<MetricPost[]>(`/api/metrics/posts?limit=25&period=${range}${platformParam}`),
+  });
+  const metaSnaps = snaps.filter((s) => s.platform === 'INSTAGRAM' || s.platform === 'FACEBOOK');
+  const metaPosts = posts.filter((p) => p.platform === 'INSTAGRAM' || p.platform === 'FACEBOOK');
+
+  return (
+    <div className="space-y-6">
+      <p className="text-xs text-gray-500 dark:text-gray-400">
+        Data pulled live from the official APIs: Instagram Graph API (<code>instagram_manage_insights</code>) and
+        Facebook Pages API (<code>pages_read_engagement</code>). Press “Sync ahora” to refresh.
+      </p>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {metaSnaps.length === 0 && !isLoading && (
+          <p className="text-sm text-gray-500">No data yet. Connect an account in Integraciones and press “Sync ahora”.</p>
+        )}
+        {metaSnaps.map((s) => (
+          <div key={s.platform} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-gray-900 dark:text-white">
+                {s.platform === 'INSTAGRAM' ? 'Instagram account' : 'Facebook page'}
+              </h3>
+              <span className="text-xs text-gray-400">updated {new Date(s.recordedAt).toLocaleString('en-US')}</span>
+            </div>
+            <dl className="grid grid-cols-3 gap-3 text-center">
+              <div><dt className="text-xs text-gray-500">Followers</dt><dd className="text-xl font-bold text-gray-900 dark:text-white">{fmt(s.followersCount)}</dd></div>
+              <div><dt className="text-xs text-gray-500">Reach (28d)</dt><dd className="text-xl font-bold text-gray-900 dark:text-white">{fmt(s.reachTotal)}</dd></div>
+              <div><dt className="text-xs text-gray-500">Views (28d)</dt><dd className="text-xl font-bold text-gray-900 dark:text-white">{fmt(s.impressionsTotal)}</dd></div>
+            </dl>
+          </div>
+        ))}
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs uppercase text-gray-500 border-b border-gray-100 dark:border-gray-700">
+              <th className="p-3">Post</th><th className="p-3">Network</th>
+              <th className="p-3 text-right">Reach</th><th className="p-3 text-right">Views</th>
+              <th className="p-3 text-right">Likes</th><th className="p-3 text-right">Comments</th>
+              <th className="p-3 text-right">Saves</th><th className="p-3 text-right">Shares</th>
+            </tr>
+          </thead>
+          <tbody>
+            {metaPosts.length === 0 && (
+              <tr><td colSpan={8} className="p-4 text-gray-500">No posts synced yet.</td></tr>
+            )}
+            {metaPosts.map((p) => (
+              <tr key={p.id} className="border-b border-gray-50 dark:border-gray-700/50">
+                <td className="p-3 max-w-xs truncate text-gray-800 dark:text-gray-200">{p.caption || p.platformPostId}</td>
+                <td className="p-3">{p.platform === 'INSTAGRAM' ? 'Instagram' : 'Facebook'}</td>
+                <td className="p-3 text-right">{fmt(p.reach)}</td>
+                <td className="p-3 text-right">{fmt(p.views || p.impressions)}</td>
+                <td className="p-3 text-right">{fmt(p.likes)}</td>
+                <td className="p-3 text-right">{fmt(p.comments)}</td>
+                <td className="p-3 text-right">{p.platform === 'INSTAGRAM' ? fmt(p.saves) : '—'}</td>
+                <td className="p-3 text-right">{fmt(p.shares)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function AnalyticsPage() {
   const qc = useQueryClient();
-  const [tab, setTab]           = useState<Tab>('overview');
+  const reviewMode = useReviewMode();
+  const [tab, setTab]           = useState<Tab>('meta');
   const [range, setRange]       = useState<Range>('30d');
   const [platform, setPlatform] = useState<string>('ALL');
   const [mounted, setMounted]   = useState(false);
@@ -227,7 +311,9 @@ export default function AnalyticsPage() {
   ];
   const postsByDay = DAYS.map(d => ({ day: d, posts: Math.floor(Math.random() * 5) }));
 
-  const TABS: { id: Tab; label: string }[] = [
+  // The demo tabs below chart sample data, not API data. The Meta App Review account only sees the real-data tab.
+  const ALL_TABS: { id: Tab; label: string }[] = [
+    { id: 'meta',       label: 'Meta data (API)' },
     { id: 'overview',   label: 'Vista general' },
     { id: 'engagement', label: 'Engagement' },
     { id: 'community',  label: 'Comunidad' },
@@ -237,6 +323,7 @@ export default function AnalyticsPage() {
     { id: 'top',        label: 'Top Contenido' },
     { id: 'insights',   label: 'Insights' },
   ];
+  const TABS = reviewMode ? ALL_TABS.filter(t => t.id === 'meta') : ALL_TABS;
 
   const RANGES: Range[] = ['7d', '14d', '30d', '90d'];
 
@@ -349,9 +436,11 @@ export default function AnalyticsPage() {
       <div className="p-6 space-y-8 max-w-screen-xl mx-auto">
         {!mounted ? (
           <div className="flex items-center justify-center h-64 text-gray-400">Cargando analytics...</div>
+        ) : tab === 'meta' ? (
+          <MetaDataPanel range={range} platform={platform} />
         ) : (
           <RechartsBundle
-            tab={tab}
+            tab={tab as Exclude<Tab, 'meta'>}
             range={range}
             overview={overview}
             byPlatform={byPlatform}

@@ -26,9 +26,13 @@ interface IgMedia {
 
 interface IgInsights {
   reach: number;
-  impressions: number;
   saved: number;
+  shares: number;
+  /** `views` replaced the deprecated `impressions` media metric (Graph v22+). */
+  views: number;
 }
+
+interface InsightRow { name: string; values?: { value?: number | Record<string, number> }[]; total_value?: { value?: number } }
 
 interface FbPage {
   id: string;
@@ -92,6 +96,12 @@ export class MetricsService {
       );
       if (accountRes.ok) {
         const account = (await accountRes.json()) as IgAccountFields;
+        // Account-level reach/views for the last 28 days (instagram_manage_insights).
+        const since = Math.floor(Date.now() / 1000) - 28 * 86400;
+        const until = Math.floor(Date.now() / 1000);
+        const acct = await this.fetchInsightRows(
+          `${GRAPH_API_BASE}/${igId}/insights?metric=reach,views&metric_type=total_value&period=day&since=${since}&until=${until}&access_token=${token}`,
+        );
         await this.prisma.platformMetrics.create({
           data: {
             workspaceId,
@@ -99,6 +109,8 @@ export class MetricsService {
             followersCount: account.followers_count ?? 0,
             followingCount: account.follows_count ?? null,
             postsCount: account.media_count ?? null,
+            reachTotal: acct?.get('reach') ?? null,
+            impressionsTotal: acct?.get('views') ?? null,
           },
         });
       }
@@ -129,7 +141,10 @@ export class MetricsService {
                 likes,
                 comments,
                 reach: insights.reach,
-                impressions: insights.impressions,
+                // `impressions` is deprecated by Meta; keep the legacy column filled with `views`.
+                impressions: insights.views,
+                views: insights.views,
+                shares: insights.shares,
                 saves: insights.saved,
                 recordedAt: new Date(),
               },
@@ -142,7 +157,9 @@ export class MetricsService {
                 likes,
                 comments,
                 reach: insights.reach,
-                impressions: insights.impressions,
+                impressions: insights.views,
+                views: insights.views,
+                shares: insights.shares,
                 saves: insights.saved,
                 publishedAt: p.timestamp ? new Date(p.timestamp) : null,
               },
@@ -158,7 +175,9 @@ export class MetricsService {
                 likes,
                 comments,
                 reach: insights.reach,
-                impressions: insights.impressions,
+                impressions: insights.views,
+                views: insights.views,
+                shares: insights.shares,
                 saves: insights.saved,
               },
             });
@@ -176,31 +195,43 @@ export class MetricsService {
   }
 
   /**
-   * reach/impressions/saved are NOT valid /media fields — Graph API requires a
-   * separate /{media-id}/insights call. `impressions` is deprecated for some
-   * media types on recent API versions, so any missing/errored metric degrades
-   * to 0 instead of failing the whole sync.
+   * Per-post insights from `/{ig-media-id}/insights` (instagram_manage_insights).
+   * Current Graph metrics: reach, saved, shares, views (`impressions` is deprecated for media
+   * created after 2024-07-02 and `views` is its replacement). One invalid metric fails the whole
+   * request, so we fall back to smaller sets; anything unavailable degrades to 0.
    */
   private async fetchIgInsights(mediaId: string, token: string): Promise<IgInsights> {
-    const empty: IgInsights = { reach: 0, impressions: 0, saved: 0 };
+    const empty: IgInsights = { reach: 0, saved: 0, shares: 0, views: 0 };
+    for (const metrics of ['reach,saved,shares,views', 'reach,views', 'reach']) {
+      const byName = await this.fetchInsightRows(`${GRAPH_API_BASE}/${mediaId}/insights?metric=${metrics}&access_token=${token}`);
+      if (byName) {
+        return {
+          reach: byName.get('reach') ?? 0,
+          saved: byName.get('saved') ?? 0,
+          shares: byName.get('shares') ?? 0,
+          views: byName.get('views') ?? 0,
+        };
+      }
+    }
+    return empty;
+  }
+
+  /** GET an insights URL → metric name → numeric value (first value / total_value). null on API error. */
+  private async fetchInsightRows(url: string): Promise<Map<string, number> | null> {
     try {
-      const res = await graphFetch(
-        `${GRAPH_API_BASE}/${mediaId}/insights?metric=reach,impressions,saved&access_token=${token}`,
-      );
-      if (!res.ok) return empty;
-      const data = (await res.json()) as {
-        data?: { name: string; values?: { value?: number }[] }[];
-        error?: { message: string };
-      };
-      if (data.error) return empty;
-      const byName = new Map((data.data ?? []).map((m) => [m.name, m.values?.[0]?.value ?? 0]));
-      return {
-        reach: byName.get('reach') ?? 0,
-        impressions: byName.get('impressions') ?? 0,
-        saved: byName.get('saved') ?? 0,
-      };
+      const res = await graphFetch(url);
+      if (!res.ok) return null;
+      const data = (await res.json()) as { data?: InsightRow[]; error?: { message: string } };
+      if (data.error) return null;
+      const out = new Map<string, number>();
+      for (const row of data.data ?? []) {
+        const last = row.values?.[row.values.length - 1]?.value;
+        const v = row.total_value?.value ?? (typeof last === 'number' ? last : undefined);
+        if (typeof v === 'number') out.set(row.name, v);
+      }
+      return out;
     } catch {
-      return empty;
+      return null;
     }
   }
 
@@ -228,11 +259,22 @@ export class MetricsService {
       );
       if (pageRes.ok) {
         const page = (await pageRes.json()) as FbPage;
+        // Page insights (pages_read_engagement): `page_impressions*`/`page_fans` were deprecated;
+        // current equivalents are page_media_view (views), page_total_media_view_unique (reach)
+        // and page_post_engagements. Missing permission/metric → null, never a failed sync.
+        const pi = await this.fetchInsightRows(
+          `${GRAPH_API_BASE}/${pageId}/insights?metric=page_total_media_view_unique,page_media_view,page_post_engagements&period=days_28&access_token=${token}`,
+        );
+        const pageReach = pi?.get('page_total_media_view_unique') ?? null;
+        const pageEngagements = pi?.get('page_post_engagements') ?? null;
         await this.prisma.platformMetrics.create({
           data: {
             workspaceId,
             platform: 'FACEBOOK',
-            followersCount: page.fan_count ?? page.followers_count ?? 0,
+            followersCount: page.followers_count ?? page.fan_count ?? 0,
+            reachTotal: pageReach,
+            impressionsTotal: pi?.get('page_media_view') ?? null,
+            engagementRate: pageReach && pageEngagements != null ? Math.round((pageEngagements / pageReach) * 10000) / 100 : null,
           },
         });
       }
@@ -245,12 +287,21 @@ export class MetricsService {
         const postsData = (await postsRes.json()) as { data?: FbPost[] };
         const posts = postsData.data ?? [];
         for (const p of posts) {
+          // post_impressions* are deprecated → post_media_view (views) / post_total_media_view_unique (reach)
+          const pins = await this.fetchInsightRows(
+            `${GRAPH_API_BASE}/${p.id}/insights?metric=post_media_view,post_total_media_view_unique&access_token=${token}`,
+          );
+          const reach = pins?.get('post_total_media_view_unique') ?? 0;
+          const views = pins?.get('post_media_view') ?? 0;
           await this.prisma.postAnalytics.upsert({
             where: { workspaceId_platform_platformPostId: { workspaceId, platform: 'FACEBOOK', platformPostId: p.id } },
             update: {
               likes: p.likes?.summary?.total_count ?? 0,
               comments: p.comments?.summary?.total_count ?? 0,
               shares: p.shares?.count ?? 0,
+              reach,
+              views,
+              impressions: views,
               recordedAt: new Date(),
             },
             create: {
@@ -262,9 +313,13 @@ export class MetricsService {
               likes: p.likes?.summary?.total_count ?? 0,
               comments: p.comments?.summary?.total_count ?? 0,
               shares: p.shares?.count ?? 0,
+              reach,
+              views,
+              impressions: views,
               publishedAt: p.created_time ? new Date(p.created_time) : null,
             },
           });
+          await new Promise((resolve) => setTimeout(resolve, 250));
         }
         this.logger.log(`[Metrics] Facebook: synced ${posts.length} posts for user ${workspaceId}`);
       }

@@ -182,7 +182,7 @@ export class BrainService {
       const platform = script.platform.toUpperCase();
 
       if (platform === 'INSTAGRAM') {
-        const url = `${GRAPH_API_BASE}/${script.postId}/insights?metric=saved,reach,impressions,follows&access_token=${token}`;
+        const url = `${GRAPH_API_BASE}/${script.postId}/insights?metric=saved,reach,views,follows&access_token=${token}`;
         const res = await graphFetch(url);
         if (res.ok) {
           const data = await res.json() as { data?: Array<{ name: string; values: Array<{ value: number }> }> };
