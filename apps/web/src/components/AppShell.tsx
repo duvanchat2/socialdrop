@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { useTheme, isLightThemeEnabled } from './ThemeProvider';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
-import { useReviewMode } from '@/lib/useReviewMode';
+import { useReviewState } from '@/lib/useReviewMode';
+import { isFullAccess } from '@/lib/reviewState';
 import { useT, setLang } from '@/lib/i18n';
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
@@ -66,7 +67,7 @@ const NAV_GROUPS = [
 function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: () => void }) {
   const pathname = usePathname();
   // Meta App Review account: "Competencia" reads accounts that are not the user's own, so hide it.
-  const reviewMode = useReviewMode();
+  const fullAccess = isFullAccess(useReviewState()); // fails closed: hidden until the server confirms a normal account
   const { t } = useT();
   const HIDDEN_IN_REVIEW = ['/competitors'];
   return (
@@ -74,7 +75,7 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate: (
       {NAV_GROUPS.map((rawGroup, i) => {
         const group = {
           ...rawGroup,
-          items: rawGroup.items.filter((item) => !(reviewMode && HIDDEN_IN_REVIEW.includes(item.href))),
+          items: rawGroup.items.filter((item) => fullAccess || !HIDDEN_IN_REVIEW.includes(item.href)),
         };
         return (
         <div key={group.label ?? `group-${i}`} className={i > 0 ? 'pt-4' : undefined}>

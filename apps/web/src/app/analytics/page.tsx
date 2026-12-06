@@ -1,7 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useReviewMode } from '@/lib/useReviewMode';
+import { useReviewState } from '@/lib/useReviewMode';
+import { isFullAccess } from '@/lib/reviewState';
 import { useT } from '@/lib/i18n';
 import { apiFetch } from '@/lib/api';
 import dynamic from 'next/dynamic';
@@ -203,9 +204,11 @@ function MetaDataPanel({ range, platform }: { range: Range; platform: string }) 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function AnalyticsPage() {
   const qc = useQueryClient();
-  const reviewMode = useReviewMode();
+  const reviewState = useReviewState();
+  const fullAccess = isFullAccess(reviewState); // fails closed: restricted until the server confirms a normal account
   const { t, lang } = useT();
-  const [tab, setTab]           = useState<Tab>('meta');
+  const [tabChoice, setTab]    = useState<Tab>('meta');
+  const tab: Tab = fullAccess ? tabChoice : 'meta';
   const [range, setRange]       = useState<Range>('30d');
   const [platform, setPlatform] = useState<string>('ALL');
   const [mounted, setMounted]   = useState(false);
@@ -368,7 +371,7 @@ export default function AnalyticsPage() {
     { id: 'top',        label: 'Top Contenido' },
     { id: 'insights',   label: 'Insights' },
   ];
-  const TABS = reviewMode ? ALL_TABS.filter(t => t.id === 'meta') : ALL_TABS;
+  const TABS = fullAccess ? ALL_TABS : ALL_TABS.filter(t => t.id === 'meta');
 
   const RANGES: Range[] = ['7d', '14d', '30d', '90d'];
 
